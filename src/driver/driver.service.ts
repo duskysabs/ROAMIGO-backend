@@ -1,3 +1,4 @@
+import { assertBookingTransition } from '../bookings/booking-transition.policy.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { AccountStatus, AssignmentStatus, BookingStatus, DriverStatus, EmploymentStatus, NotificationType, TravelSlipStatus, UserRole, VehicleStatus } from '../generated/prisma/enums.js';
@@ -158,7 +159,7 @@ export class DriverService {
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(721033)::text`;
         await this.lock(tx, item.bookingId, item.id);
         const assignment = await tx.bookingAssignment.findFirst({ where: { id: item.id }, include: assignmentRead });
-        if (!assignment || !this.isCurrent(assignment) || assignment.tripState !== 'DISPATCHED' || assignment.assignmentStatus !== AssignmentStatus.ASSIGNED || !assignment.responseDeadline || assignment.responseDeadline > new Date()) return false;
+        if (!assignment || !this.isCurrent(assignment) || assignment.booking.bookingStatus !== BookingStatus.DISPATCHED || assignment.tripState !== 'DISPATCHED' || assignment.assignmentStatus !== AssignmentStatus.ASSIGNED || !assignment.responseDeadline || assignment.responseDeadline > new Date()) return false;
         await this.failResponse(tx, assignment, 'EXPIRED', null, 'Configured Driver response deadline elapsed');
         return true;
       });
@@ -168,6 +169,7 @@ export class DriverService {
   }
 
   private async failResponse(tx: Prisma.TransactionClient, assignment: AssignedTrip, action: 'DECLINED' | 'EXPIRED', actorUserId: string | null, reason: string) {
+    assertBookingTransition(assignment.booking.bookingStatus, BookingStatus.RECOVERY_REQUIRED);
     await tx.bookingAssignment.update({ where: { id: assignment.id }, data: { assignmentStatus: AssignmentStatus.DECLINED, tripState: action, respondedAt: action === 'DECLINED' ? new Date() : null } });
     await tx.driverEvent.create({ data: { assignmentId: assignment.id, actorUserId, actorSource: actorUserId ? 'USER' : 'SYSTEM', action, reason } });
     await this.transition(tx, assignment, BookingStatus.RECOVERY_REQUIRED, actorUserId, reason);
@@ -177,6 +179,7 @@ export class DriverService {
   }
 
   private async transition(tx: Prisma.TransactionClient, assignment: AssignedTrip, nextState: BookingStatus, actorUserId: string | null, reason: string) {
+    assertBookingTransition(assignment.booking.bookingStatus, nextState);
     await tx.booking.update({ where: { id: assignment.bookingId }, data: { bookingStatus: nextState } });
     await tx.bookingTransition.create({ data: { bookingId: assignment.bookingId, previousState: assignment.booking.bookingStatus, nextState, actorUserId, actorSource: actorUserId ? 'USER' : 'SYSTEM', reason } });
   }

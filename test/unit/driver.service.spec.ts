@@ -34,6 +34,29 @@ describe('Driver-owned assignment and trip workflow', () => {
     return { service: new DriverService(prisma as never, allocations as never), tx, assignment, allocations };
   }
 
+  it('rejects a stale dispatched assignment once the booking is already in progress', async () => {
+    const { service, tx, assignment, allocations } = setup();
+    assignment.booking.bookingStatus = BookingStatus.IN_PROGRESS;
+    await expect(service.act('driver-user', 'assignment', 'DECLINED', 'Synthetic stale dispatch')).rejects.toMatchObject({
+      response: { code: 'INVALID_BOOKING_TRANSITION' }, status: 409,
+    });
+    expect(tx.bookingAssignment.update).not.toHaveBeenCalled();
+    expect(tx.booking.update).not.toHaveBeenCalled();
+    expect(tx.driverEvent.create).not.toHaveBeenCalled();
+    expect(allocations.process).not.toHaveBeenCalled();
+  });
+
+  it('skips a stale timeout after the booking entered in-progress without aborting the batch', async () => {
+    const { service, tx, assignment, allocations } = setup();
+    assignment.booking.bookingStatus = BookingStatus.IN_PROGRESS;
+    assignment.responseDeadline = new Date(Date.now() - 1000);
+    await expect(service.processExpired(undefined, 20)).resolves.toEqual({ processed: 0, outcomes: [] });
+    expect(tx.bookingAssignment.update).not.toHaveBeenCalled();
+    expect(tx.booking.update).not.toHaveBeenCalled();
+    expect(tx.driverEvent.create).not.toHaveBeenCalled();
+    expect(allocations.process).not.toHaveBeenCalled();
+  });
+
   it('scopes detail queries to the authenticated Driver', async () => {
     const { service, tx } = setup();
     tx.bookingAssignment.findFirst.mockResolvedValue(null as never);
