@@ -19,6 +19,7 @@ import {
 import { AppModule } from '../../src/app.module.js';
 import { AuthService } from '../../src/auth/auth.service.js';
 import { NotificationsService } from '../../src/notifications/notifications.service.js';
+import { PrismaService } from '../../src/prisma/prisma.service.js';
 
 describe('Notification inbox HTTP access', () => {
   let app: INestApplication<App>;
@@ -30,6 +31,8 @@ describe('Notification inbox HTTP access', () => {
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(PrismaService)
+      .useValue({})
       .overrideProvider(AuthService)
       .useValue({ getUser })
       .overrideProvider(NotificationsService)
@@ -54,7 +57,7 @@ describe('Notification inbox HTTP access', () => {
     });
   });
 
-  afterAll(async () => app.close());
+  afterAll(async () => app?.close());
 
   it('requires authentication for reads and writes', async () => {
     await request(app.getHttpServer())
