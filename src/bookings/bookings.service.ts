@@ -166,6 +166,23 @@ export class BookingsService {
     });
   }
 
+  async searchFaceToFaceCustomers(operatorUserId: string, query: string) {
+    const term = query.trim();
+    if (term.length < 3 || term.length > 80) throw new BadRequestException('Search with 3 to 80 characters');
+    return this.prisma.$transaction(async tx => {
+      await requireStaffOperator(tx, operatorUserId);
+      const customers = await tx.userProfile.findMany({
+        where: { role: UserRole.CUSTOMER, accountStatus: AccountStatus.ACTIVE,
+          OR: [{ staff: { is: null } }, { staff: { is: { driver: { is: null } } } }],
+          AND: [{ OR: [{ firstName: { contains: term, mode: 'insensitive' } }, { lastName: { contains: term, mode: 'insensitive' } }, { phoneNumber: { contains: term } }] }],
+        },
+        select: { userId: true, firstName: true, lastName: true, phoneNumber: true },
+        orderBy: [{ lastName: 'asc' }, { userId: 'asc' }], take: 20,
+      });
+      return customers.map(customer => ({ id: customer.userId, name: `${customer.firstName ?? ''} ${customer.lastName ?? ''}`.trim(), phone: customer.phoneNumber }));
+    }, { timeout: 15_000 });
+  }
+
   private async requireFaceToFaceOperator(tx: Prisma.TransactionClient, operatorUserId: string, customerUserId: string) {
     await requireStaffOperator(tx, operatorUserId);
     const customer = await tx.userProfile.findUnique({ where: { userId: customerUserId } });
