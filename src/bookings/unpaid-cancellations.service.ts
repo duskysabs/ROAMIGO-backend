@@ -1,3 +1,4 @@
+import { assertBookingTransition } from './booking-transition.policy.js';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { BookingCancellation } from '../generated/prisma/client.js';
 import { AccountStatus, AssignmentStatus, BookingStatus, CancellationCategory, CancellationStatus, EmploymentStatus, NotificationType, PaymentStatus, UserRole } from '../generated/prisma/enums.js';
@@ -48,6 +49,7 @@ export class UnpaidCancellationsService {
         isLateCancellation: false, penaltyRate: '0.00', penaltyAmount: '0.00', requestedAt: now, reviewedAt: now,
         reviewNotes: UNPAID_POLICY,
       } });
+      assertBookingTransition(booking.bookingStatus, BookingStatus.CANCELLED);
       await tx.booking.update({ where: { id: bookingId }, data: { bookingStatus: BookingStatus.CANCELLED } });
       await tx.bookingTransition.create({ data: {
         bookingId, actorUserId: customerUserId, previousState: BookingStatus.AWAITING_PAYMENT,

@@ -1,3 +1,4 @@
+import { assertBookingTransition } from '../bookings/booking-transition.policy.js';
 import { CursorPageQueryDto } from '../common/dto/cursor-page-query.dto.js';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
@@ -114,6 +115,7 @@ export class AssignmentsService {
             reservedFrom: booking.startDatetime, reservedUntil: booking.endDatetime,
             tripState: 'DISPATCHED',
           } });
+          assertBookingTransition(booking.bookingStatus, BookingStatus.CONFIRMED);
           await tx.booking.update({ where: { id: bookingId }, data: { bookingStatus: BookingStatus.CONFIRMED } });
           await tx.bookingTransition.create({ data: {
             bookingId, actorUserId: actorUserId ?? (request.isRecovery ? null : request.actorUserId), actorSource: !actorUserId && request.isRecovery ? 'SYSTEM' : 'USER',
@@ -138,6 +140,7 @@ export class AssignmentsService {
     const dispatchedAt = new Date();
     await tx.bookingAssignment.update({ where: { id: assignmentId }, data: { dispatchedAt, responseDeadline: this.policy.deadline(dispatchedAt), tripState: 'DISPATCHED' } });
     await tx.driverEvent.create({ data: { assignmentId, actorSource: 'SYSTEM', action: 'DISPATCHED', reason: 'Eligible internal pair automatically dispatched' } });
+    assertBookingTransition(BookingStatus.CONFIRMED, BookingStatus.DISPATCHED);
     await tx.booking.update({ where: { id: bookingId }, data: { bookingStatus: BookingStatus.DISPATCHED } });
     await tx.bookingTransition.create({ data: { bookingId, actorSource: 'SYSTEM', previousState: BookingStatus.CONFIRMED, nextState: BookingStatus.DISPATCHED, reason: 'Automatic dispatch generated after assignment' } });
     await tx.notification.createMany({ data: [

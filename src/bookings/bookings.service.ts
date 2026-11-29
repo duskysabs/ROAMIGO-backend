@@ -25,6 +25,7 @@ import { FaceToFaceQuoteDto } from './dto/face-to-face-booking.dto.js';
 import { requireStaffOperator } from '../common/staff-operator.js';
 import { TourPackagesReader } from '../tour-packages/tour-packages.reader.js';
 import { VehicleTypesReader } from '../vehicle-types/vehicle-types.reader.js';
+import { assertBookingTransition } from './booking-transition.policy.js';
 
 type BookingOrigin =
   | { salesChannel: 'ONLINE'; operatorUserId?: never; reason?: never }
@@ -69,6 +70,7 @@ export class BookingsService {
       tourPackageDurationMinutes: selection.tourPackageDurationMinutes,
     });
 
+    assertBookingTransition(BookingStatus.DRAFT, BookingStatus.AWAITING_PAYMENT);
     // Nested creation keeps the booking and its ordered stops atomic.
     return this.prisma.booking.create({
       data: {
@@ -342,6 +344,7 @@ export class BookingsService {
     const initialStatus = hasInternalVehicle
       ? BookingStatus.AWAITING_PAYMENT
       : BookingStatus.BOOKING_REVIEW;
+    assertBookingTransition(BookingStatus.DRAFT, initialStatus);
     const stops = snapshot.stops ?? [];
     try {
       return await this.prisma.$transaction(async (tx) => {
