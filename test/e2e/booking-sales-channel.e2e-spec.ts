@@ -14,7 +14,7 @@ describe('Booking sales channel HTTP boundary', () => {
   let app: INestApplication;
   const id = '00000000-0000-4000-8000-000000000001';
   const getUser = vi.fn();
-  const bookings = { issueFaceToFaceQuote: vi.fn(), submitFaceToFaceQuote: vi.fn(), issueQuote: vi.fn(), submitQuote: vi.fn() };
+  const bookings = { issueFaceToFaceQuote: vi.fn(), submitFaceToFaceQuote: vi.fn(), issueQuote: vi.fn(), submitQuote: vi.fn(), searchFaceToFaceCustomers: vi.fn() };
   const quote = { customerUserId: id, reason: 'Customer present', bookingType: 'TOUR_PACKAGE',
     vehicleTypeId: id, tourPackageId: id, startDatetime: '2099-01-01T08:00:00Z', endDatetime: '2099-01-01T10:00:00Z', passengerCount: 1 };
   beforeAll(async () => {
@@ -35,6 +35,16 @@ describe('Booking sales channel HTTP boundary', () => {
     await request(app.getHttpServer()).post('/staff/bookings/face-to-face/quote').set('Authorization', 'Bearer synthetic').send(quote).expect(403);
     await request(app.getHttpServer()).post('/staff/bookings/face-to-face').set('Authorization', 'Bearer synthetic').send({ quoteId: id, idempotencyKey: 'synthetic' }).expect(403);
     expect(bookings.issueFaceToFaceQuote).not.toHaveBeenCalled();
+    await request(app.getHttpServer()).get('/staff/bookings/face-to-face/customers?q=Synthetic').set('Authorization', 'Bearer synthetic').expect(403);
+  });
+  it('validates bounded Customer lookup and uses the authenticated operator', async () => {
+    getUser.mockResolvedValue({ id, profile: { role: UserRole.STAFF } });
+    await request(app.getHttpServer()).get('/staff/bookings/face-to-face/customers?q=ab').set('Authorization', 'Bearer synthetic').expect(400);
+    await request(app.getHttpServer()).get('/staff/bookings/face-to-face/customers?q=Synthetic&role=ADMIN').set('Authorization', 'Bearer synthetic').expect(400);
+    expect(bookings.searchFaceToFaceCustomers).not.toHaveBeenCalled();
+    bookings.searchFaceToFaceCustomers.mockResolvedValue([]);
+    await request(app.getHttpServer()).get('/staff/bookings/face-to-face/customers?q=Synthetic').set('Authorization', 'Bearer synthetic').expect(200);
+    expect(bookings.searchFaceToFaceCustomers).toHaveBeenCalledWith(id, 'Synthetic');
   });
   it('denies driver-linked Staff and unknown fields', async () => {
     getUser.mockResolvedValue({ id, isDriver: true, profile: { role: UserRole.STAFF } });
