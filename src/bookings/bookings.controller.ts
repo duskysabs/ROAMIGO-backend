@@ -70,7 +70,7 @@ export class BookingsController {
   @Roles(UserRole.CUSTOMER)
   decideReview(
     @Req() request: AuthenticatedRequest,
-    @Param('bookingId') bookingId: string,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
     @Body() dto: BookingReviewDecisionDto,
   ) {
     return this.bookingReviews.decide(request.user!.id, bookingId, dto);

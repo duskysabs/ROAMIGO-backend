@@ -2,12 +2,17 @@ import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import { BookingReviewsService } from '../../src/bookings/booking-reviews.service.js';
 import { BookingReviewDecision } from '../../src/bookings/dto/booking-review-decision.dto.js';
-import { BookingStatus } from '../../src/generated/prisma/enums.js';
+import { AccountStatus, BookingStatus, EmploymentStatus, UserRole } from '../../src/generated/prisma/enums.js';
+
+const staffActor = { role: UserRole.STAFF, accountStatus: AccountStatus.ACTIVE, staff: { id: 'staff-id', employmentStatus: EmploymentStatus.ACTIVE, driver: null } };
+const customerActor = { role: UserRole.CUSTOMER, accountStatus: AccountStatus.ACTIVE, staff: null };
 
 describe('BookingReviewsService', () => {
   it('records outsourced details without creating an internal assignment', async () => {
     const details = { id: 'outsourced-details-id' };
     const tx = {
+      $queryRaw: vi.fn(),
+      userProfile: { findUnique: vi.fn().mockResolvedValue(staffActor) },
       booking: {
         findUnique: vi.fn().mockResolvedValue({
           id: 'booking-id',
@@ -20,7 +25,6 @@ describe('BookingReviewsService', () => {
       notification: { create: vi.fn() },
     };
     const prisma = {
-      staff: { findUnique: vi.fn().mockResolvedValue({ id: 'staff-id' }) },
       $transaction: vi.fn((callback: (client: typeof tx) => unknown) =>
         callback(tx),
       ),
@@ -57,6 +61,8 @@ describe('BookingReviewsService', () => {
 
   it('does not allow approval until outsourced details exist', async () => {
     const tx = {
+      $queryRaw: vi.fn(),
+      userProfile: { findUnique: vi.fn().mockResolvedValue(customerActor) },
       booking: {
         findFirst: vi.fn().mockResolvedValue({
           id: 'booking-id',
@@ -81,6 +87,7 @@ describe('BookingReviewsService', () => {
 
   it('moves an approved outsourced booking to awaiting payment', async () => {
     const tx = {
+      $queryRaw: vi.fn(),
       booking: {
         findFirst: vi.fn().mockResolvedValue({
           id: 'booking-id',
@@ -90,7 +97,7 @@ describe('BookingReviewsService', () => {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       bookingTransition: { create: vi.fn() },
-      userProfile: { findMany: vi.fn().mockResolvedValue([]) },
+      userProfile: { findUnique: vi.fn().mockResolvedValue(customerActor), findMany: vi.fn().mockResolvedValue([]) },
       notification: { createMany: vi.fn() },
     };
     const prisma = {
@@ -125,6 +132,7 @@ describe('BookingReviewsService', () => {
 
   it('cancels a review when the customer rejects the outsourced details', async () => {
     const tx = {
+      $queryRaw: vi.fn(),
       booking: {
         findFirst: vi.fn().mockResolvedValue({
           id: 'booking-id',
@@ -134,7 +142,7 @@ describe('BookingReviewsService', () => {
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
       bookingTransition: { create: vi.fn() },
-      userProfile: { findMany: vi.fn().mockResolvedValue([]) },
+      userProfile: { findUnique: vi.fn().mockResolvedValue(customerActor), findMany: vi.fn().mockResolvedValue([]) },
       notification: { createMany: vi.fn() },
     };
     const prisma = {
@@ -156,6 +164,8 @@ describe('BookingReviewsService', () => {
 
   it('allows staff to reject a review that cannot be fulfilled', async () => {
     const tx = {
+      $queryRaw: vi.fn(),
+      userProfile: { findUnique: vi.fn().mockResolvedValue(staffActor) },
       booking: {
         findUnique: vi.fn().mockResolvedValue({
           id: 'booking-id',

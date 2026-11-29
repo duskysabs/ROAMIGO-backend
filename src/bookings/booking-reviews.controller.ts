@@ -1,5 +1,5 @@
 import { AuditBookingCommand } from '../booking-audit/booking-command-audit.decorator.js';
-import { Body, Controller, Get, Param, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Put, Req } from '@nestjs/common';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import type { AuthenticatedRequest } from '../auth/guards/supabase-auth.guard.js';
 import { UserRole } from '../generated/prisma/enums.js';
@@ -13,20 +13,20 @@ export class BookingReviewsController {
   constructor(private readonly bookingReviews: BookingReviewsService) {}
 
   @Get()
-  listPending() {
-    return this.bookingReviews.listPending();
+  listPending(@Req() request: AuthenticatedRequest) {
+    return this.bookingReviews.listPending(request.user!.id);
   }
 
   @Get(':bookingId')
-  findPending(@Param('bookingId') bookingId: string) {
-    return this.bookingReviews.findPending(bookingId);
+  findPending(@Req() request: AuthenticatedRequest, @Param('bookingId', ParseUUIDPipe) bookingId: string) {
+    return this.bookingReviews.findPending(request.user!.id, bookingId);
   }
 
   @AuditBookingCommand({ command: 'OUTSOURCED_DETAILS', subject: 'BOOKING', reference: { source: 'params', key: 'bookingId' } })
   @Put(':bookingId/outsourced-details')
   recordOutsourcedDetails(
     @Req() request: AuthenticatedRequest,
-    @Param('bookingId') bookingId: string,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
     @Body() dto: RecordOutsourcedDetailsDto,
   ) {
     return this.bookingReviews.recordOutsourcedDetails(
@@ -40,7 +40,7 @@ export class BookingReviewsController {
   @Post(':bookingId/reject')
   reject(
     @Req() request: AuthenticatedRequest,
-    @Param('bookingId') bookingId: string,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
     @Body() dto: RejectBookingReviewDto,
   ) {
     return this.bookingReviews.rejectByStaff(
