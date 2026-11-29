@@ -2,6 +2,12 @@
 
 ## Current evidence
 
+November 30 rejected-command audit follow-up: the eleventh migration adds an
+append-only failure ledger. The authored database case verifies that it survives
+a separate command rollback, rejects modification/deletion/truncation, and denies
+anon/authenticated access. This migration and the updated database suite are not
+run. Use only the fresh disposable target described below, not the hosted project.
+
 November 24 pricing-switch follow-up: all nine migrations applied to the fresh
 local `roamigo_pricing_switch_test` database and all 20 integration cases passed,
 including rollback when switch audit insertion fails and one winner under

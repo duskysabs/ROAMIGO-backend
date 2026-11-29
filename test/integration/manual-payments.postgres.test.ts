@@ -13,6 +13,8 @@ import { VehicleTypesService } from '../../src/vehicle-types/vehicle-types.servi
 import { PricingConfigurationsService } from '../../src/pricing/pricing-configurations.service.js';
 import { BookingOptionsService } from '../../src/booking-options/booking-options.service.js';
 import { DriverService } from '../../src/driver/driver.service.js';
+import { BookingCommandAuditService } from '../../src/booking-audit/booking-command-audit.service.js';
+import { BookingTransitionConflict } from '../../src/bookings/booking-transition.policy.js';
 
 const connectionString = process.env.ROAMIGO_TEST_DATABASE_URL;
 if (!connectionString || process.env.ROAMIGO_ALLOW_DATABASE_TESTS !== 'yes') {
@@ -36,6 +38,31 @@ const marker = randomUUID();
 let vehicleTypeId: string;
 
 describe('Manual payments and allocation on isolated Postgres', () => {
+  it('retains independent rejection evidence after command rollback and prevents edits or deletion', async () => {
+    const audit = new BookingCommandAuditService(prisma as never);
+    const actor = randomUUID();
+    const reference = randomUUID();
+    const before = await prisma.vehicleType.findUniqueOrThrow({ where: { id: vehicleTypeId } });
+    const error = await prisma.$transaction(async tx => {
+      await tx.vehicleType.update({ where: { id: vehicleTypeId }, data: { isActive: !before.isActive } });
+      throw new BookingTransitionConflict(BookingStatus.COMPLETED, BookingStatus.CANCELLED);
+    }).catch((failure: unknown) => failure);
+    expect(error).toBeInstanceOf(BookingTransitionConflict);
+    await audit.record({ command: 'CANCEL_UNPAID', subject: 'BOOKING' }, actor, reference, error);
+    expect((await prisma.vehicleType.findUniqueOrThrow({ where: { id: vehicleTypeId } })).isActive).toBe(before.isActive);
+    const rows = await prisma.bookingCommandAttempt.findMany({ where: { actorUserId: actor } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ requestedReference: reference, previousState: BookingStatus.COMPLETED, nextState: BookingStatus.CANCELLED });
+    await expect(prisma.bookingCommandAttempt.update({ where: { id: rows[0].id }, data: { reasonCode: 'REWRITTEN' } })).rejects.toThrow();
+    await expect(prisma.bookingCommandAttempt.delete({ where: { id: rows[0].id } })).rejects.toThrow();
+    await expect(prisma.$executeRaw`TRUNCATE TABLE public.booking_command_attempt`).rejects.toThrow();
+    const privileges = await prisma.$queryRaw<Array<{ allowed: boolean }>>`
+      SELECT has_table_privilege('anon', 'public.booking_command_attempt', 'SELECT,INSERT,UPDATE,DELETE') AS allowed
+      UNION ALL SELECT has_table_privilege('authenticated', 'public.booking_command_attempt', 'SELECT,INSERT,UPDATE,DELETE') AS allowed
+    `;
+    expect(privileges.map(row => row.allowed)).toEqual([false, false]);
+  });
+
   beforeAll(async () => {
     if (await prisma.userProfile.count()) {
       throw new Error('Use a freshly migrated disposable database without application records');

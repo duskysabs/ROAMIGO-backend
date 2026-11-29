@@ -1,3 +1,4 @@
+import { AuditBookingCommand } from '../booking-audit/booking-command-audit.decorator.js';
 import { Body, Controller, Get, Param, Post, Put, Req } from '@nestjs/common';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import type { AuthenticatedRequest } from '../auth/guards/supabase-auth.guard.js';
@@ -21,6 +22,7 @@ export class BookingReviewsController {
     return this.bookingReviews.findPending(bookingId);
   }
 
+  @AuditBookingCommand({ command: 'OUTSOURCED_DETAILS', subject: 'BOOKING', reference: { source: 'params', key: 'bookingId' } })
   @Put(':bookingId/outsourced-details')
   recordOutsourcedDetails(
     @Req() request: AuthenticatedRequest,
@@ -34,6 +36,7 @@ export class BookingReviewsController {
     );
   }
 
+  @AuditBookingCommand({ command: 'REVIEW_REJECT', subject: 'BOOKING', reference: { source: 'params', key: 'bookingId' } })
   @Post(':bookingId/reject')
   reject(
     @Req() request: AuthenticatedRequest,
