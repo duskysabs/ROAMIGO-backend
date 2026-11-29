@@ -4,6 +4,16 @@ Issue: #63. This adds backend policy, not a face-to-face frontend or online chec
 
 ## Server-owned origin
 
+Operator UI follow-up: `GET /staff/bookings/face-to-face/customers?q=...` searches
+existing active Customers for the face-to-face entry form. Active non-driver
+Staff/Admin permission is rechecked in the service. Search terms require 3 to
+80 characters. Results contain only id, display name and phone, ordered by
+last name and ID, with at most 20 matches. Inactive and Driver-linked profiles
+are excluded. This endpoint does not provision identities or expose an Admin
+profile directory. The user reported 9 focused unit tests and 7 HTTP tests
+passing, with clean lint and build, for the lookup slice. Live browser evidence
+is recorded in ../testing/face-to-face-browser-rehearsal.md.
+
 New customer quotes and submissions use ONLINE. Customers cannot send a channel,
 operator or provenance field. Only an active non-driver Staff/Admin operator can
 use the face-to-face endpoints below. The customer must already have an active
