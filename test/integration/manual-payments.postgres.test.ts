@@ -15,6 +15,8 @@ import { BookingOptionsService } from '../../src/booking-options/booking-options
 import { DriverService } from '../../src/driver/driver.service.js';
 import { BookingCommandAuditService } from '../../src/booking-audit/booking-command-audit.service.js';
 import { BookingTransitionConflict } from '../../src/bookings/booking-transition.policy.js';
+import { BookingReviewsService } from '../../src/bookings/booking-reviews.service.js';
+import { BookingReviewDecision } from '../../src/bookings/dto/booking-review-decision.dto.js';
 
 const connectionString = process.env.ROAMIGO_TEST_DATABASE_URL;
 if (!connectionString || process.env.ROAMIGO_ALLOW_DATABASE_TESTS !== 'yes') {
@@ -94,6 +96,51 @@ describe('Manual payments and allocation on isolated Postgres', () => {
     } });
   }
 
+
+  it.each(['OFFER', 'DECISION'] as const)('serializes %s behind review resolution and preserves the accepted state boundary', async operation => {
+    const trip = await booking(operation === 'OFFER' ? 27 : 28);
+    await prisma.booking.update({ where: { id: trip.id }, data: { bookingStatus: BookingStatus.BOOKING_REVIEW } });
+    const initialOffer = { vehicleModel: 'Synthetic van', plateNumber: 'TEST-REVIEW', vehicleProvider: 'Original synthetic provider', driverName: 'Synthetic Driver', driverContact: 'Synthetic contact', agreedCost: 1000 };
+    await new BookingReviewsService(prisma as never).recordOutsourcedDetails(actorUserId, trip.id, initialOffer);
+    const notificationCount = await prisma.notification.count();
+    const applicationName = `review-race-${randomUUID()}`;
+    const workerUrl = new URL(connectionString!); workerUrl.searchParams.set('application_name', applicationName);
+    const worker = new PrismaClient({ adapter: new PrismaPg({ connectionString: workerUrl.toString() }) });
+    const reviews = new BookingReviewsService(worker as never);
+    const blocker = new Client({ connectionString });
+    let pending: Promise<{ status: string; error?: unknown }> | undefined;
+    let settled = false;
+    try {
+      await blocker.connect(); await blocker.query('BEGIN');
+      await blocker.query('SELECT booking_id FROM public.booking WHERE booking_id=$1 FOR UPDATE', [trip.id]);
+      await blocker.query('UPDATE public.booking SET booking_status=\'REJECTED\' WHERE booking_id=$1', [trip.id]);
+      const command = operation === 'OFFER'
+        ? reviews.recordOutsourcedDetails(actorUserId, trip.id, { ...initialOffer, vehicleProvider: 'Changed synthetic provider' })
+        : reviews.decide(customerUserId, trip.id, { decision: BookingReviewDecision.APPROVE });
+      pending = command.then(() => ({ status: 'success' }), error => ({ status: 'rejected', error })).finally(() => { settled = true; });
+      let waiting = false;
+      const deadline = Date.now() + 3000;
+      while (!waiting && !settled && Date.now() < deadline) {
+        const rows = await prisma.$queryRaw<Array<{ waiting: boolean }>>`
+          SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE application_name = ${applicationName} AND wait_event_type = 'Lock') AS waiting
+        `;
+        waiting = rows[0].waiting;
+        if (!waiting && !settled) await new Promise(resolve => setTimeout(resolve, 20));
+      }
+      expect(waiting).toBe(true);
+      await blocker.query('COMMIT');
+      expect(await pending).toMatchObject({ status: 'rejected', error: { status: 400 } });
+      expect((await prisma.booking.findUniqueOrThrow({ where: { id: trip.id } })).bookingStatus).toBe(BookingStatus.REJECTED);
+      expect((await prisma.outsourcedDetails.findUniqueOrThrow({ where: { bookingId: trip.id } })).vehicleProvider).toBe(initialOffer.vehicleProvider);
+      expect(await prisma.bookingTransition.count({ where: { bookingId: trip.id } })).toBe(0);
+      expect(await prisma.notification.count()).toBe(notificationCount);
+      expect(await prisma.bookingAssignment.count({ where: { bookingId: trip.id } })).toBe(0);
+    } finally {
+      await blocker.query('ROLLBACK').catch(() => undefined); await blocker.end();
+      if (pending) await pending;
+      await worker.$disconnect();
+    }
+  }, 15_000);
 
   it.each([BookingSalesChannel.ONLINE, BookingSalesChannel.LEGACY_UNKNOWN])('blocks manual receipts at service and database boundaries for %s', async (salesChannel) => {
     const trip = await booking(20, 8, new Date('2098-01-01'), salesChannel);

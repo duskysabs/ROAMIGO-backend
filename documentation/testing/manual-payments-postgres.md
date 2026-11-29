@@ -2,6 +2,11 @@
 
 ## Current evidence
 
+November 30 Booking Review follow-up: two authored cases hold a booking row lock
+while an offer update or Customer decision waits, then commit resolution and
+verify the waiting command cannot change the resolved review or offer. These
+cases and the full updated suite are not run. This follow-up adds no migration.
+
 November 30 rejected-command audit follow-up: the eleventh migration adds an
 append-only failure ledger. The authored database case verifies that it survives
 a separate command rollback, rejects modification/deletion/truncation, and denies
