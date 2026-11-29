@@ -1,8 +1,8 @@
 # Complete API endpoint coverage
 
-Source revision: 98fee6570219a9788286a318baadd32895453fbe (dev). Inventory is derived from controller classes, method decorators, guards and HTTP status overrides. All controllers are mounted by AppModule or its imported modules.
+Original inventory source: 98fee6570219a9788286a318baadd32895453fbe (dev), with later booking-channel, cancellation, master-data, and notification extensions listed below. Inventory is derived from controller classes, method decorators, guards and HTTP status overrides. All controllers are mounted by AppModule or its imported modules.
 
-70 unique method/path combinations, 159 requests, 61 per-endpoint missing-auth checks. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
+82 unique method/path combinations, 186 requests, 72 per-endpoint missing-auth checks across the original table and extensions. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
 
 | Method | Endpoint | Primary request folder | Access | Source |
 | --- | --- | --- | --- | --- |
@@ -82,3 +82,54 @@ Source revision: 98fee6570219a9788286a318baadd32895453fbe (dev). Inventory is de
 Role logins, customer onboarding, signup for a scratch employee, reversible readiness changes, submission replay, review alternatives, missing authentication for every protected endpoint, ownership denials and invalid DTO/state inputs are separate requests. Terminal alternatives deliberately require distinct records/scenarios.
 
 Not implemented endpoints (refunds, general turnaround release, partner APIs and general notification reads) are not invented. The timeout endpoint is exercised, but proving expiration requires a genuinely overdue unanswered assignment. No artificial sleep or deadline rewrite is included.
+
+
+### Booking-channel extension (#63)
+
+| Endpoint | Collection coverage |
+| --- | --- |
+| POST /staff/bookings/face-to-face/quote | 08b operator quote and folder 14 missing-auth case |
+| POST /staff/bookings/face-to-face | 08b operator submit/replay and folder 14 missing-auth case |
+
+Folder 08b includes ONLINE manual-receipt denial. Folder 09 uses FACE_TO_FACE
+fixture variables. The authored totals are now 72 endpoints, 164 templates and
+63 missing-auth checks. These counts do not claim live execution.
+
+
+### Unpaid cancellation extension (#65)
+
+POST /bookings/:bookingId/cancel is covered by folder 16 owner/replay requests,
+folder 15 Staff denial and folder 14 missing-auth. Authored collection totals:
+73 endpoints, 168 templates and 64 missing-auth cases. No new collection requests
+were executed during implementation. See ../api/unpaid-cancellation.md.
+
+
+### Master-data extension (#22)
+
+GET/POST /admin/vehicle-types and PATCH /admin/vehicle-types/:vehicleTypeId are
+covered by folder 17 and missing-auth folder 14. Authored totals are 76 endpoints,
+175 templates and 67 missing-auth cases. Package/pricing mutation bodies are
+unchanged; actor identity and immutable audit evidence are now service-owned.
+These are authored templates, not runtime passes.
+
+
+### Notification inbox extension (#29)
+
+| Endpoint | Collection coverage |
+| --- | --- |
+| GET /notifications | 18 Notification inbox and folder 14 missing-auth case |
+| GET /notifications/unread-count | 18 Notification inbox and folder 14 missing-auth case |
+| PATCH /notifications/:notificationId/read | 18 Notification inbox and folder 14 missing-auth case |
+| PATCH /notifications/read-all | 18 Notification inbox and folder 14 missing-auth case |
+
+The inbox reads and marks only the authenticated recipient's notifications.
+The authored collection totals above include these four routes and eight requests.
+
+### PayMongo test checkout extension (#67)
+
+| Endpoint | Collection coverage |
+| --- | --- |
+| POST /bookings/:bookingId/payments/paymongo/checkout | 19 PayMongo test checkout and folder 14 missing-auth case |
+| POST /webhooks/paymongo/test | 19 PayMongo unsigned denial check; real signed delivery requires PayMongo test mode |
+
+The authored collection totals above include these two routes and three requests.

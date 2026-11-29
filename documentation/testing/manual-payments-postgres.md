@@ -2,7 +2,38 @@
 
 ## Current evidence
 
-Source and diffs were reviewed. Tests, formatter, lint, type checks, build,
+November 24 pricing-switch follow-up: all nine migrations applied to the fresh
+local `roamigo_pricing_switch_test` database and all 20 integration cases passed,
+including rollback when switch audit insertion fails and one winner under
+concurrent replacement. The user also supplied passing 12-test unit, nine-case
+HTTP, lint and build results. Through the local frontend/backend connected to
+the approved non-production database, confirmation switched synthetic VAN
+pricing from PHP 1200 to PHP 1300 and then restored PHP 1200. Active/history
+tables refreshed, both switch audit pairs persisted, and hashes of stored
+booking/quote amounts were unchanged. The PHP 1300 fixture remains inactive.
+
+November 24 local database rehearsal: all nine committed migrations applied to
+a fresh PostgreSQL 17 container, and all 19 PostgreSQL integration cases passed
+after the payment-approval profile lock and fixture corrections on
+`codex/payment-approval-deadlock`. This covers immutable master-data evidence,
+audit rollback, historical booking snapshots, competing pricing activation,
+payment approval, allocation and trip completion. A pg client concurrent-query
+deprecation warning remains. This is local evidence, not hosted deployment proof.
+
+Earlier November 24 update: the user supplied successful 46-test unit and 23-case HTTP
+results for booking-channel/unpaid cancellation, plus clean lint/build. Geoapify
+hardening subsequently passed 33 unit and 14 HTTP cases, lint and build. These
+are user-run focused results, separate from the local database rehearsal above.
+
+The #22 master-data branch adds 202611240001_master_data_audit after
+202611200001_booking_sales_channel. Its new package-audit rollback/immutability,
+catalog visibility, historical route and pricing activation race cases passed
+in the local rehearsal. Generate its client before a fresh-database rehearsal.
+The existing bootstrap/migrate/test commands below apply the complete committed
+chain to the explicitly selected disposable target. They must not target the
+hosted application database. No database environment values are bundled.
+
+Historical November 8 evidence: source and diffs were reviewed. Tests, formatter, lint, type checks, build,
 database setup and migrations were not run for the November 8 changes.
 The commands here are for the user to run. No live PayMongo call is needed.
 

@@ -16,11 +16,24 @@ leave login credentials blank; the identity requests capture the user IDs.
 Never commit populated environments or tokens. These exports contain no secrets
 and do not import the backend `.env` file.
 
-The suite contains 70 current endpoints, 159 request templates and 61 individual
+The suite contains 82 current endpoints, 186 request templates and 72 individual
 missing-auth checks. [The coverage inventory](all-endpoints-coverage.md) maps each
 endpoint to its controller and request folder. Assertions check exact HTTP codes,
 response shapes, ownership, payment states and Driver transitions. This is
 authored coverage, not a report of successful API execution.
+
+Folder `18 Notification inbox` lists the logged-in Customer's notifications and
+unread count. It captures `notificationId` from the first unread result when one
+exists. Its mark-read requests require `runWrites=true`; marking one also
+requires a captured notification ID. Folder `14` includes missing-auth checks
+for all four inbox endpoints.
+
+Folder `19 PayMongo test checkout` starts a test checkout only when
+`scenario=paymongo` and `runWrites=true`, using a customer-owned online booking.
+It captures the hosted URL but does not pay or confirm the booking. Its unsigned
+webhook denial check runs only when `paymongoWebhookConfigured=true`; keep the
+webhook signing secret on the backend. A real signed webhook requires a PayMongo
+test-mode delivery. Folder `14` checks that checkout creation requires a token.
 
 ### First run
 
@@ -160,3 +173,41 @@ If Supabase email confirmation is enabled, the employee must confirm the email
 before logging in, but the Administrator may still create the Staff profile
 from the signup response's user ID. The main workflow ends by reactivating the
 Staff record. The final deactivation request is an optional terminal action.
+
+
+## Booking-channel policy (#63)
+
+Folder 08 creates ONLINE customer bookings. Run folder 08b using active
+non-driver Staff and an existing Customer to quote/submit a FACE_TO_FACE booking.
+It captures separate quote, submission-key, booking and amount variables. Folder
+09 uses those face-to-face variables for manual receipt/review. Its old online
+booking fixture must not be reclassified. Folder 08b also checks that recording
+a manual receipt against the ONLINE booking returns 409. Replay only the submit
+request with the same captured key when checking idempotency. All new writes
+retain the runWrites=false default; skips are not verification passes. Apply the
+reviewed channel migration only to the intended non-production environment first.
+
+
+## Owned unpaid cancellation (#65)
+
+Folder 16 requires runWrites=true, scenario=unpaidCancellation and an explicit
+cancelBookingId for a disposable owned AWAITING_PAYMENT booking. Provide the
+Customer token and clear unpaidCancellationId when changing fixtures. Run both
+requests against the same booking to verify the original record is replayed.
+This does not refund pending receipt evidence or cancel a remote checkout.
+Folder 15 adds Staff denial; folder 14 adds missing-auth coverage. Default
+writes remain disabled. Test paid/assigned denial and concurrent approval using
+the dedicated service/HTTP/isolated-Postgres suites, not a real-money booking.
+
+
+## Master-data extension (#22)
+
+Folder 17 lists Admin vehicle categories and provides explicitly opted-in
+creation/activation/deactivation of a disposable supported category. Set
+scenario=masterData and runWrites=true only on isolated data. Choose an absent
+supported enum value for managedVehicleCategory; do not recreate or deactivate
+an operational category. Creation captures managedVehicleTypeId. Three new
+missing-auth templates cover those routes. All package/pricing/category writes
+now record atomic audit snapshots; no public audit reader is provided. Existing
+successful request bodies remain compatible. Apply the reviewed audit migration
+before running the updated backend. No new Postman requests were executed here.

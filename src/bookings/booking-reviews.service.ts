@@ -12,6 +12,7 @@ import {
   UserRole,
 } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertBookingTransition } from './booking-transition.policy.js';
 import {
   BookingReviewDecision,
   BookingReviewDecisionDto,
@@ -166,6 +167,7 @@ export class BookingReviewsService {
         throw new BadRequestException('Booking is not awaiting staff review');
       }
 
+      assertBookingTransition(booking.bookingStatus, BookingStatus.REJECTED);
       const changed = await tx.booking.updateMany({
         where: { id: bookingId, bookingStatus: BookingStatus.BOOKING_REVIEW },
         data: { bookingStatus: BookingStatus.REJECTED },
@@ -228,6 +230,7 @@ export class BookingReviewsService {
         dto.decision === BookingReviewDecision.APPROVE
           ? BookingStatus.AWAITING_PAYMENT
           : BookingStatus.CANCELLED;
+      assertBookingTransition(booking.bookingStatus, nextState);
       const changed = await tx.booking.updateMany({
         where: { id: bookingId, bookingStatus: BookingStatus.BOOKING_REVIEW },
         data: { bookingStatus: nextState },

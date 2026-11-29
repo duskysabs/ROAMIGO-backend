@@ -15,6 +15,8 @@ import { RoutingModule } from './routing/routing.module.js';
 import { StaffModule } from './staff/staff.module.js';
 import { PaymentsModule } from './payments/payments.module.js';
 import { DriverModule } from './driver/driver.module.js';
+import { VehicleTypesModule } from './vehicle-types/vehicle-types.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 
 // export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -42,6 +44,8 @@ import { DriverModule } from './driver/driver.module.js';
     StaffModule,
     PaymentsModule,
     DriverModule,
+    VehicleTypesModule,
+    NotificationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

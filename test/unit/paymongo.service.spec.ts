@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '../../src/generated/prisma/client.js';
-import { BookingStatus, PaymentStatus } from '../../src/generated/prisma/enums.js';
+import { BookingSalesChannel, BookingStatus, PaymentStatus } from '../../src/generated/prisma/enums.js';
 import { PaymongoService } from '../../src/payments/paymongo.service.js';
 import { createTestCheckout, getVerifiedTestPayment, PaymongoRejectedRequest } from '../../src/payments/paymongo-client.js';
 
@@ -14,14 +14,14 @@ vi.mock('../../src/payments/paymongo-client.js', () => ({
 }));
 
 describe('PayMongo booking payment workflow', () => {
-  const booking = { id: 'booking-id', customerUserId: 'customer-id', bookingStatus: BookingStatus.AWAITING_PAYMENT, finalQuotedPrice: new Prisma.Decimal('1200.00') };
+  const booking = { id: 'booking-id', customerUserId: 'customer-id', bookingStatus: BookingStatus.AWAITING_PAYMENT, salesChannel: BookingSalesChannel.ONLINE, finalQuotedPrice: new Prisma.Decimal('1200.00') };
   const payment = { id: 'payment-id', bookingId: booking.id, paymentStatus: PaymentStatus.PENDING, amount: booking.finalQuotedPrice, booking };
   const tx = {
     $queryRaw: vi.fn(),
     booking: { findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn() },
     paymongoCheckout: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
     paymongoWebhookEvent: { findUnique: vi.fn(), create: vi.fn() },
-    payment: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    payment: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
     bookingTransition: { create: vi.fn() }, assignmentRequest: { create: vi.fn() },
   };
   const prisma = { ...tx, $transaction: vi.fn((fn: (client: typeof tx) => unknown) => fn(tx)) };
@@ -36,6 +36,7 @@ describe('PayMongo booking payment workflow', () => {
     tx.booking.findFirst.mockResolvedValue(booking);
     tx.booking.findUniqueOrThrow.mockResolvedValue(booking);
     tx.paymongoCheckout.findUnique.mockResolvedValue(null);
+    tx.payment.findFirst.mockResolvedValue(null);
     tx.paymongoWebhookEvent.findUnique.mockResolvedValue(null);
     tx.payment.findUnique.mockResolvedValue(payment);
     vi.mocked(createTestCheckout).mockResolvedValue({ sessionId: 'cs_123', checkoutUrl: 'https://checkout.paymongo.com/cs_123' });
@@ -45,6 +46,16 @@ describe('PayMongo booking payment workflow', () => {
   it('keeps checkout private to the owning customer', async () => {
     tx.booking.findFirst.mockResolvedValue(null);
     await expect(service.createCheckout('other-customer', booking.id)).rejects.toBeInstanceOf(NotFoundException);
+    expect(createTestCheckout).not.toHaveBeenCalled();
+  });
+
+  it('requires an online booking without an active payment', async () => {
+    tx.booking.findFirst.mockResolvedValueOnce({ ...booking, salesChannel: BookingSalesChannel.FACE_TO_FACE });
+    await expect(service.createCheckout(booking.customerUserId, booking.id)).rejects.toBeInstanceOf(ConflictException);
+    expect(createTestCheckout).not.toHaveBeenCalled();
+
+    tx.payment.findFirst.mockResolvedValueOnce({ id: 'manual-payment' });
+    await expect(service.createCheckout(booking.customerUserId, booking.id)).rejects.toBeInstanceOf(ConflictException);
     expect(createTestCheckout).not.toHaveBeenCalled();
   });
 

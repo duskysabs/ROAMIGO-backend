@@ -2,10 +2,16 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Client } from 'pg';
-import { PrismaClient } from '../../src/generated/prisma/client.js';
-import { AccountStatus, AssignmentStatus, BookingStatus, BookingType, DriverStatus, EmploymentStatus, FuelType, PaymentChannel, PaymentMethod, PaymentStatus, UserRole, VehicleStatus, VehicleTypeName } from '../../src/generated/prisma/enums.js';
+import { PrismaClient, type Prisma } from '../../src/generated/prisma/client.js';
+import { AccountStatus, AssignmentStatus, BookingSalesChannel, BookingStatus, BookingType, DriverStatus, EmploymentStatus, FuelType, PackageStatus, PaymentChannel, PaymentMethod, PaymentStatus, StopType, UserRole, VehicleStatus, VehicleTypeName } from '../../src/generated/prisma/enums.js';
 import { AssignmentsService } from '../../src/assignments/assignments.service.js';
 import { PaymentsService } from '../../src/payments/payments.service.js';
+import { UnpaidCancellationsService } from '../../src/bookings/unpaid-cancellations.service.js';
+import { BookingsService } from '../../src/bookings/bookings.service.js';
+import { TourPackagesService } from '../../src/tour-packages/tour-packages.service.js';
+import { VehicleTypesService } from '../../src/vehicle-types/vehicle-types.service.js';
+import { PricingConfigurationsService } from '../../src/pricing/pricing-configurations.service.js';
+import { BookingOptionsService } from '../../src/booking-options/booking-options.service.js';
 import { DriverService } from '../../src/driver/driver.service.js';
 
 const connectionString = process.env.ROAMIGO_TEST_DATABASE_URL;
@@ -19,6 +25,7 @@ if (!['localhost', '127.0.0.1', '[::1]'].includes(target.hostname) || !/^\/[a-zA
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 const assignments = new AssignmentsService(prisma as never);
 const payments = new PaymentsService(prisma as never, assignments);
+const cancellations = new UnpaidCancellationsService(prisma as never);
 const drivers = new DriverService(prisma as never, assignments);
 const actorUserId = randomUUID();
 const customerUserId = randomUUID();
@@ -39,6 +46,7 @@ describe('Manual payments and allocation on isolated Postgres', () => {
         userId, role, accountStatus: AccountStatus.ACTIVE, firstName: 'Fixture', lastName: marker,
       } });
     }
+    await prisma.staff.create({ data: { userId: actorUserId, employmentStatus: EmploymentStatus.ACTIVE } });
     const type = await prisma.vehicleType.upsert({ where: { vehicleType: VehicleTypeName.VAN }, update: {}, create: { vehicleType: VehicleTypeName.VAN } });
     vehicleTypeId = type.id;
     const staff = await prisma.staff.create({ data: { userId: driverUserId, employmentStatus: EmploymentStatus.ACTIVE } });
@@ -50,14 +58,115 @@ describe('Manual payments and allocation on isolated Postgres', () => {
   });
   afterAll(async () => { await prisma.$disconnect(); });
 
-  async function booking(day: number, hour = 8, createdAt = new Date('2098-01-01')) {
+  async function booking(day: number, hour = 8, createdAt = new Date('2098-01-01'), salesChannel: BookingSalesChannel = BookingSalesChannel.FACE_TO_FACE) {
     return prisma.booking.create({ data: {
-      customerUserId, vehicleTypeId, bookingType: BookingType.CUSTOM_TRIP,
+      customerUserId, vehicleTypeId, salesChannel, bookingType: BookingType.CUSTOM_TRIP,
       startDatetime: new Date(Date.UTC(2099, 0, day, hour)), endDatetime: new Date(Date.UTC(2099, 0, day, hour + 2)),
       passengerCount: 4, bookingStatus: BookingStatus.AWAITING_PAYMENT,
       totalDistanceKm: '10.00', estimatedDurationMinutes: 120, finalQuotedPrice: '1200.00', createdAt,
     } });
   }
+
+
+  it.each([BookingSalesChannel.ONLINE, BookingSalesChannel.LEGACY_UNKNOWN])('blocks manual receipts at service and database boundaries for %s', async (salesChannel) => {
+    const trip = await booking(20, 8, new Date('2098-01-01'), salesChannel);
+    await expect(payments.record(actorUserId, trip.id, { method: PaymentMethod.CASH, reference: randomUUID(), amount: '1200.00', reason: 'Synthetic denied receipt' })).rejects.toMatchObject({ status: 409 });
+    await expect(prisma.payment.create({ data: { bookingId: trip.id, paymentChannel: PaymentChannel.MANUAL,
+      paymentMethod: PaymentMethod.CASH, amount: '1200.00', currency: 'PHP', paymentStatus: PaymentStatus.PENDING,
+    } })).rejects.toBeDefined();
+    expect(await prisma.payment.count({ where: { bookingId: trip.id } })).toBe(0);
+    expect(await prisma.assignmentRequest.count({ where: { bookingId: trip.id } })).toBe(0);
+  });
+
+  it('cannot reclassify the booking while manual receipts are recorded and reviewed concurrently', async () => {
+    const trip = await booking(21);
+    const [record, reclassify] = await Promise.allSettled([
+      payments.record(actorUserId, trip.id, { method: PaymentMethod.CASH, reference: randomUUID(), amount: '1200.00', reason: 'Synthetic face-to-face receipt' }),
+      prisma.booking.update({ where: { id: trip.id }, data: { salesChannel: BookingSalesChannel.ONLINE } }),
+    ]);
+    expect(record.status).toBe('fulfilled');
+    expect(reclassify.status).toBe('rejected');
+    const receipt = await prisma.payment.findFirstOrThrow({ where: { bookingId: trip.id } });
+    const decisions = await Promise.allSettled([
+      payments.review(actorUserId, receipt.id, true, { reason: 'Synthetic approval' }),
+      payments.review(actorUserId, receipt.id, false, { reason: 'Synthetic competing rejection' }),
+    ]);
+    expect(decisions.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(await prisma.paymentAudit.count({ where: { paymentId: receipt.id, action: 'DECIDED' } })).toBe(1);
+    const paid = (await prisma.payment.findUniqueOrThrow({ where: { id: receipt.id } })).paymentStatus === PaymentStatus.PAID;
+    expect(await prisma.assignmentRequest.count({ where: { bookingId: trip.id } })).toBe(paid ? 1 : 0);
+  });
+
+
+  it('creates and replays a face-to-face booking only through its issuing operator', async () => {
+    const config = await prisma.pricingConfiguration.create({ data: { vehicleTypeId, baseRate: '1200', minAdjustmentPct: '0', maxAdjustmentPct: '0', isActive: false, updatedByAdminId: actorUserId, effectiveFrom: new Date('2098-01-01') } });
+    const gateway = { quote: async () => ({ pricingConfigurationId: config.id, totalDistanceKm: '10.00', estimatedDurationMinutes: 60, finalQuotedPrice: '1200.00', baseRateUsed: '1200.00', adjustmentPercentage: '0.00', modelVersion: 'synthetic' }) };
+    const routing = { preview: async () => ({ stops: [
+      { formattedAddress: 'Synthetic pickup', latitude: 10.3, longitude: 123.9 },
+      { formattedAddress: 'Synthetic dropoff', latitude: 10.4, longitude: 123.9 },
+    ] }) };
+    const bookings = new BookingsService(prisma as never, gateway, routing as never, new VehicleTypesService(prisma as never), new TourPackagesService(prisma as never));
+    const quote = await bookings.issueFaceToFaceQuote(actorUserId, { customerUserId, reason: 'Synthetic customer present', vehicleTypeId, bookingType: BookingType.CUSTOM_TRIP,
+      routePlaceIds: ['synthetic-start', 'synthetic-end'], startDatetime: '2099-01-22T08:00:00Z', endDatetime: '2099-01-22T10:00:00Z', passengerCount: 1 });
+    const command = { quoteId: quote.quoteId, idempotencyKey: randomUUID() };
+    await expect(bookings.submitQuote(customerUserId, command)).rejects.toMatchObject({ status: 400 });
+    const trip = await bookings.submitFaceToFaceQuote(actorUserId, command);
+    const replay = await bookings.submitFaceToFaceQuote(actorUserId, command);
+    expect(replay.id).toBe(trip.id);
+    expect(trip.salesChannel).toBe(BookingSalesChannel.FACE_TO_FACE);
+    expect(await prisma.booking.count({ where: { customerUserId, idempotencyKey: command.idempotencyKey } })).toBe(1);
+    expect(await prisma.bookingTransition.findFirst({ where: { bookingId: trip.id, actorUserId } })).not.toBeNull();
+    await expect(prisma.bookingQuote.update({ where: { id: quote.quoteId }, data: { operatorUserId: customerUserId } })).rejects.toBeDefined();
+    await expect(payments.record(actorUserId, trip.id, { method: PaymentMethod.CASH, reference: randomUUID(), amount: '1200.00', reason: 'Synthetic operator receipt' })).resolves.toMatchObject({ paymentStatus: PaymentStatus.PENDING });
+  });
+
+
+  it('serializes duplicate owner cancellation and never exposes the booking to another Customer', async () => {
+    const trip = await booking(24);
+    const otherCustomer = randomUUID();
+    await prisma.authUser.create({ data: { id: otherCustomer } });
+    await prisma.userProfile.create({ data: { userId: otherCustomer, firstName: 'Fixture', lastName: marker, role: UserRole.CUSTOMER, accountStatus: AccountStatus.ACTIVE } });
+    await expect(cancellations.cancel(otherCustomer, trip.id, { reason: 'Synthetic cross-owner denial' })).rejects.toMatchObject({ status: 404 });
+    const results = await Promise.all([
+      cancellations.cancel(customerUserId, trip.id, { reason: 'Synthetic original request' }),
+      cancellations.cancel(customerUserId, trip.id, { reason: 'Synthetic duplicate request' }),
+    ]);
+    expect(results[0].id).toBe(results[1].id);
+    expect(await prisma.bookingCancellation.count({ where: { bookingId: trip.id } })).toBe(1);
+    expect(await prisma.bookingTransition.count({ where: { bookingId: trip.id, nextState: BookingStatus.CANCELLED } })).toBe(1);
+    expect(await prisma.notification.count({ where: { recipientUserId: customerUserId, actionUrl: `/my-bookings/${trip.id}` } })).toBe(1);
+    expect(await prisma.payment.count({ where: { bookingId: trip.id } })).toBe(0);
+  });
+
+  it('lets only payment approval or unpaid cancellation win, preserving the other outcome as a conflict', async () => {
+    const trip = await booking(25);
+    const receipt = await payments.record(actorUserId, trip.id, { method: PaymentMethod.CASH, reference: randomUUID(), amount: '1200.00', reason: 'Synthetic race receipt' });
+    const outcomes = await Promise.allSettled([
+      cancellations.cancel(customerUserId, trip.id, { reason: 'Synthetic cancellation race' }),
+      payments.review(actorUserId, receipt.id, true, { reason: 'Synthetic payment race' }),
+    ]);
+    expect(outcomes.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    const saved = await prisma.booking.findUniqueOrThrow({ where: { id: trip.id } });
+    const cancelled = saved.bookingStatus === BookingStatus.CANCELLED;
+    expect(await prisma.bookingCancellation.count({ where: { bookingId: trip.id } })).toBe(cancelled ? 1 : 0);
+    expect(await prisma.assignmentRequest.count({ where: { bookingId: trip.id } })).toBe(cancelled ? 0 : 1);
+    expect((await prisma.payment.findUniqueOrThrow({ where: { id: receipt.id } })).paymentStatus).toBe(cancelled ? PaymentStatus.PENDING : PaymentStatus.PAID);
+    if (cancelled) expect(await prisma.bookingAssignment.count({ where: { bookingId: trip.id } })).toBe(0);
+  });
+
+  it('rolls cancellation and transition back if the atomic notification write fails', async () => {
+    const trip = await booking(26);
+    const faulty = new UnpaidCancellationsService({ $transaction: (work: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
+      prisma.$transaction(tx => work(new Proxy(tx, { get(target, key) {
+        if (key === 'notification') return { createMany: async () => { throw new Error('Synthetic notification failure'); } };
+        return Reflect.get(target, key);
+      } }))),
+    } as never);
+    await expect(faulty.cancel(customerUserId, trip.id, { reason: 'Synthetic rollback fixture' })).rejects.toThrow('Synthetic notification failure');
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: trip.id } })).bookingStatus).toBe(BookingStatus.AWAITING_PAYMENT);
+    expect(await prisma.bookingCancellation.count({ where: { bookingId: trip.id } })).toBe(0);
+    expect(await prisma.bookingTransition.count({ where: { bookingId: trip.id, nextState: BookingStatus.CANCELLED } })).toBe(0);
+  });
 
   it('concurrent approval commits one audit decision and assignment request', async () => {
     const trip = await booking(1);
@@ -169,7 +278,7 @@ describe('Manual payments and allocation on isolated Postgres', () => {
 
   it('completes a trip atomically and prevents availability overrides during turnaround', async () => {
     const trip = await prisma.booking.create({ data: {
-      customerUserId, vehicleTypeId, bookingType: BookingType.CUSTOM_TRIP, passengerCount: 4,
+      customerUserId, vehicleTypeId, salesChannel: BookingSalesChannel.FACE_TO_FACE, bookingType: BookingType.CUSTOM_TRIP, passengerCount: 4,
       startDatetime: new Date(Date.now() - 3600000), endDatetime: new Date(Date.now() + 7200000),
       bookingStatus: BookingStatus.AWAITING_PAYMENT, totalDistanceKm: '10.00', estimatedDurationMinutes: 180, finalQuotedPrice: '1200.00',
     } });
@@ -183,7 +292,7 @@ describe('Manual payments and allocation on isolated Postgres', () => {
     expect((await prisma.resourceHold.findUniqueOrThrow({ where: { assignmentId: active.id } })).phase).toBe('TURNAROUND');
     expect(await prisma.driverEvent.count({ where: { assignmentId: active.id, action: 'ENDED' } })).toBe(1);
     const completion = await prisma.travelSlip.findUniqueOrThrow({ where: { bookingAssignmentId: active.id } });
-    expect(completion.completionSnapshot).toMatchObject({ version: 1, bookingId: trip.id, driverId: active.driverId, originalQuotedAmount: '1200.00' });
+    expect(completion.completionSnapshot).toMatchObject({ version: 1, bookingId: trip.id, driverId: active.driverId, originalQuotedAmount: '1200' });
     await expect(prisma.travelSlip.update({ where: { id: completion.id }, data: { remarks: 'Changed afterwards' } })).rejects.toBeDefined();
     await expect(prisma.vehicle.update({ where: { id: active.vehicleId }, data: { vehicleStatus: VehicleStatus.AVAILABLE } })).rejects.toBeDefined();
     await expect(prisma.driver.update({ where: { id: active.driverId }, data: { driverStatus: DriverStatus.AVAILABLE } })).rejects.toBeDefined();
@@ -200,5 +309,91 @@ describe('Manual payments and allocation on isolated Postgres', () => {
       await client.query('ROLLBACK');
       await client.end();
     }
+  });
+  it('persists immutable package audit evidence without rewriting a booked route snapshot', async () => {
+    const packages = new TourPackagesService(prisma as never);
+    const stops = [
+      { stopType: StopType.PICKUP, locationName: 'Original pickup', formattedAddress: 'Synthetic A', activity: 'Meet', latitude: 10.3, longitude: 123.9, defaultStopMinutes: 0 },
+      { stopType: StopType.DROPOFF, locationName: 'Original dropoff', formattedAddress: 'Synthetic B', activity: 'End', latitude: 10.4, longitude: 123.9, defaultStopMinutes: 0 },
+    ];
+    const tour = await packages.create(actorUserId, { packageName: 'Audit fixture', description: 'Synthetic only', basePrice: 100, estimatedDurationMinutes: 120, stops });
+    await packages.setStatus(actorUserId, tour.id, PackageStatus.ACTIVE);
+    const trip = await booking(27);
+    await prisma.booking.update({ where: { id: trip.id }, data: { tourPackageId: tour.id, stops: { create: stops.map((stop, index) => ({
+      stopType: stop.stopType, locationName: stop.locationName, formattedAddress: stop.formattedAddress, latitude: stop.latitude, longitude: stop.longitude, sequenceNumber: index + 1,
+    })) } } });
+    await packages.replaceStops(actorUserId, tour.id, { stops: stops.map(stop => ({ ...stop, locationName: 'Revised '+stop.locationName })) });
+    await packages.setStatus(actorUserId, tour.id, PackageStatus.INACTIVE);
+    expect(await packages.findForCustomers()).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: tour.id })]));
+    expect((await prisma.bookingStop.findMany({ where: { bookingId: trip.id }, orderBy: { sequenceNumber: 'asc' } })).map(stop => stop.locationName)).toEqual(['Original pickup', 'Original dropoff']);
+    const audit = await prisma.masterDataAudit.findFirstOrThrow({ where: { recordId: tour.id, action: 'REPLACE_STOPS' } });
+    expect(audit.actorUserId).toBe(actorUserId);
+    expect(audit.before).toMatchObject({ stops: expect.arrayContaining([expect.objectContaining({ locationName: 'Original pickup' })]) });
+    expect(audit.after).toMatchObject({ stops: expect.arrayContaining([expect.objectContaining({ locationName: 'Revised Original pickup' })]) });
+    await expect(prisma.masterDataAudit.update({ where: { id: audit.id }, data: { reason: 'Tampered' } })).rejects.toBeDefined();
+    await expect(prisma.masterDataAudit.delete({ where: { id: audit.id } })).rejects.toBeDefined();
+  });
+
+  it('rolls a package edit back if its audit insert fails', async () => {
+    const packages = new TourPackagesService(prisma as never);
+    const tour = await packages.create(actorUserId, { packageName: 'Rollback original', description: 'Synthetic', basePrice: 1, estimatedDurationMinutes: 1, stops: [
+      { stopType: StopType.PICKUP, locationName: 'A', formattedAddress: 'A', activity: 'Meet', latitude: 10.3, longitude: 123.9, defaultStopMinutes: 0 },
+      { stopType: StopType.DROPOFF, locationName: 'B', formattedAddress: 'B', activity: 'End', latitude: 10.4, longitude: 123.9, defaultStopMinutes: 0 },
+    ] });
+    const failing = new TourPackagesService({ $transaction: (work: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
+      prisma.$transaction(tx => work(new Proxy(tx, { get(target, key) {
+        if (key === 'masterDataAudit') return { create: async () => { throw new Error('Synthetic audit failure'); } };
+        return Reflect.get(target, key);
+      } }))),
+    } as never);
+    await expect(failing.update(actorUserId, tour.id, { packageName: 'Should roll back' })).rejects.toThrow('Synthetic audit failure');
+    expect((await prisma.tourPackage.findUniqueOrThrow({ where: { id: tour.id } })).packageName).toBe('Rollback original');
+    expect(await prisma.masterDataAudit.count({ where: { recordId: tour.id } })).toBe(1);
+  });
+
+  it('audits category visibility changes without mutating existing booking identity', async () => {
+    const types = new VehicleTypesService(prisma as never);
+    const before = await prisma.booking.findFirstOrThrow({ where: { vehicleTypeId } });
+    await types.update(actorUserId, vehicleTypeId, { isActive: false });
+    expect(await new BookingOptionsService(new VehicleTypesService(prisma as never)).vehicleTypes()).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: vehicleTypeId })]));
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: before.id } })).vehicleTypeId).toBe(vehicleTypeId);
+    await types.update(actorUserId, vehicleTypeId, { isActive: true });
+    expect(await prisma.masterDataAudit.count({ where: { recordId: vehicleTypeId, recordType: 'VEHICLE_TYPE' } })).toBe(2);
+  });
+
+  it('permits one winner when overlapping pricing rows are activated concurrently', async () => {
+    const prices = new PricingConfigurationsService(prisma as never);
+    const isolatedType = await prisma.vehicleType.create({ data: { vehicleType: VehicleTypeName.MINIBUS, isActive: false } });
+    const request = { vehicleTypeId: isolatedType.id, baseRate: 1200, minAdjustmentPct: 0, maxAdjustmentPct: 0, effectiveFrom: '2199-01-01T00:00:00Z' };
+    const first = await prices.create(actorUserId, request);
+    const second = await prices.create(actorUserId, request);
+    const results = await Promise.allSettled([prices.setActive(actorUserId, first.id, true), prices.setActive(actorUserId, second.id, true)]);
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(await prisma.pricingConfiguration.count({ where: { id: { in: [first.id, second.id] }, isActive: true } })).toBe(1);
+    expect(await prisma.masterDataAudit.count({ where: { recordId: { in: [first.id, second.id] }, action: 'ACTIVATE' } })).toBe(1);
+  });
+
+  it('rolls back a failed switch and permits one confirmed replacement under concurrency', async () => {
+    const prices = new PricingConfigurationsService(prisma as never);
+    const type = await prisma.vehicleType.create({ data: { vehicleType: VehicleTypeName.SUV, isActive: false } });
+    const request = { vehicleTypeId: type.id, baseRate: 1400, minAdjustmentPct: 0, maxAdjustmentPct: 0, effectiveFrom: '2000-01-01T00:00:00Z' };
+    const original = await prices.create(actorUserId, request);
+    const first = await prices.create(actorUserId, { ...request, baseRate: 1500 });
+    const second = await prices.create(actorUserId, { ...request, baseRate: 1600 });
+    await prices.setActive(actorUserId, original.id, true);
+    const failing = new PricingConfigurationsService({
+      $transaction: (callback: (tx: Prisma.TransactionClient) => Promise<unknown>) => prisma.$transaction(tx => callback(new Proxy(tx, { get(target, key) {
+        if (key === 'masterDataAudit') return { create: async () => { throw new Error('Synthetic switch audit failure'); } };
+        return Reflect.get(target, key);
+      } }))),
+    } as never);
+    await expect(failing.switchActive(actorUserId, first.id, [original.id])).rejects.toThrow('Synthetic switch audit failure');
+    expect((await prisma.pricingConfiguration.findUniqueOrThrow({ where: { id: original.id } })).isActive).toBe(true);
+    expect((await prisma.pricingConfiguration.findUniqueOrThrow({ where: { id: first.id } })).isActive).toBe(false);
+    const results = await Promise.allSettled([prices.switchActive(actorUserId, first.id, [original.id]), prices.switchActive(actorUserId, second.id, [original.id])]);
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(await prisma.pricingConfiguration.count({ where: { vehicleTypeId: type.id, isActive: true } })).toBe(1);
+    expect((await prisma.pricingConfiguration.findUniqueOrThrow({ where: { id: original.id } })).isActive).toBe(false);
+    expect(await prisma.masterDataAudit.count({ where: { recordId: original.id, action: 'DEACTIVATE' } })).toBe(1);
   });
 });

@@ -1,3 +1,4 @@
+import { assertBookingTransition } from '../bookings/booking-transition.policy.js';
 import { CursorPageQueryDto } from '../common/dto/cursor-page-query.dto.js';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
@@ -8,6 +9,9 @@ import { requireStaffOperator } from '../common/staff-operator.js';
 import { DispatchPolicy } from './dispatch-policy.js';
 
 export type AllocationResult = { bookingId: string; status: 'ASSIGNED' | 'PENDING' | 'COMPLETED'; reason: string | null };
+
+// Allocation performs multiple guarded writes against a potentially remote database.
+const ALLOCATION_TRANSACTION_TIMEOUT_MS = 15_000;
 
 @Injectable()
 export class AssignmentsService {
@@ -111,6 +115,7 @@ export class AssignmentsService {
             reservedFrom: booking.startDatetime, reservedUntil: booking.endDatetime,
             tripState: 'DISPATCHED',
           } });
+          assertBookingTransition(booking.bookingStatus, BookingStatus.CONFIRMED);
           await tx.booking.update({ where: { id: bookingId }, data: { bookingStatus: BookingStatus.CONFIRMED } });
           await tx.bookingTransition.create({ data: {
             bookingId, actorUserId: actorUserId ?? (request.isRecovery ? null : request.actorUserId), actorSource: !actorUserId && request.isRecovery ? 'SYSTEM' : 'USER',
@@ -122,10 +127,11 @@ export class AssignmentsService {
           return { bookingId, status: 'ASSIGNED', reason: null };
         }
         return fail('NO_ELIGIBLE_PAIR');
-      }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
-    } catch {
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted, timeout: ALLOCATION_TRANSACTION_TIMEOUT_MS });
+    } catch (error) {
       // A durable pending request survives database conflicts and process interruption.
-      this.logger.warn('Allocation attempt requires retry; payment remains recorded');
+      const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : 'UNCLASSIFIED';
+      this.logger.warn(`Allocation attempt requires retry; payment remains recorded (code=${code})`);
       return { bookingId, status: 'PENDING', reason: 'RETRY_REQUIRED' };
     }
   }
@@ -134,6 +140,7 @@ export class AssignmentsService {
     const dispatchedAt = new Date();
     await tx.bookingAssignment.update({ where: { id: assignmentId }, data: { dispatchedAt, responseDeadline: this.policy.deadline(dispatchedAt), tripState: 'DISPATCHED' } });
     await tx.driverEvent.create({ data: { assignmentId, actorSource: 'SYSTEM', action: 'DISPATCHED', reason: 'Eligible internal pair automatically dispatched' } });
+    assertBookingTransition(BookingStatus.CONFIRMED, BookingStatus.DISPATCHED);
     await tx.booking.update({ where: { id: bookingId }, data: { bookingStatus: BookingStatus.DISPATCHED } });
     await tx.bookingTransition.create({ data: { bookingId, actorSource: 'SYSTEM', previousState: BookingStatus.CONFIRMED, nextState: BookingStatus.DISPATCHED, reason: 'Automatic dispatch generated after assignment' } });
     await tx.notification.createMany({ data: [
