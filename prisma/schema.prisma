@@ -519,6 +519,25 @@ model BookingQuote {
   @@schema("public")
 }
 
+model BookingCommandAttempt {
+  id                 String         @id @default(uuid()) @db.Uuid @map("booking_command_attempt_id")
+  actorUserId        String         @db.Uuid @map("actor_user_id")
+  command            String         @db.VarChar(40)
+  subjectType        String         @db.VarChar(20) @map("subject_type")
+  requestedReference String?        @db.Uuid @map("requested_reference")
+  outcome            String         @db.VarChar(10)
+  reasonCode         String         @db.VarChar(40) @map("reason_code")
+  httpStatus         Int            @map("http_status")
+  previousState      BookingStatus? @map("previous_state")
+  nextState          BookingStatus? @map("next_state")
+  occurredAt         DateTime       @default(now()) @db.Timestamptz(3) @map("occurred_at")
+
+  @@index([actorUserId, occurredAt])
+  @@index([subjectType, requestedReference, occurredAt], map: "booking_command_attempt_subject_reference_time_idx")
+  @@map("booking_command_attempt")
+  @@schema("public")
+}
+
 model BookingTransition {
   id            String        @id @default(uuid()) @db.Uuid @map("booking_transition_id")
   bookingId     String        @db.Uuid @map("booking_id")

@@ -37,12 +37,13 @@ The user identified Cebu as the tentative operating area on November 30, 2026.
 An approved exact boundary, including treatment of island/ferry routes, is not
 yet established. This slice does not introduce geographic enforcement.
 
-Rejected or rolled-back attempts still do not have a separate durable audit
-record. Adding that boundary requires preserving the rejection independently
-of the failed transaction, without exposing unauthorized booking details or
-recording success for rolled-back financial/resource writes. The existing
-successful-transition audit is not evidence that this requirement is complete.
-Keep #14 open for these remaining requirements and full acceptance verification.
+The rejected-command follow-up is described in rejected-booking-command-audit.md.
+It adds an independent HTTP command-failure ledger with explicit authentication,
+background-call, privacy and storage-failure limits. The migration and verification
+for that follow-up have not run. Successful-transition records alone do not prove
+failed-attempt coverage. Keep #14 open for full acceptance verification and the
+operating-scope decision. Planet J's Cebu base is confirmed; a destination boundary
+has not yet been established.
 
 ## Verification
 

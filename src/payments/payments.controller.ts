@@ -1,3 +1,4 @@
+import { AuditBookingCommand } from '../booking-audit/booking-command-audit.decorator.js';
 import { CursorPageQueryDto } from '../common/dto/cursor-page-query.dto.js';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { Roles } from '../auth/decorators/roles.decorator.js';
@@ -10,6 +11,7 @@ import { PaymentsService } from './payments.service.js';
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService) {}
 
+  @AuditBookingCommand({ command: 'RECEIPT_RECORD', subject: 'BOOKING', reference: { source: 'params', key: 'bookingId' } })
   @Post('staff/bookings/:bookingId/payments/manual')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
   record(@Req() request: AuthenticatedRequest, @Param('bookingId', ParseUUIDPipe) bookingId: string, @Body() dto: RecordManualPaymentDto) {
@@ -28,12 +30,14 @@ export class PaymentsController {
     return this.payments.pending(request.user!.id, query);
   }
 
+  @AuditBookingCommand({ command: 'RECEIPT_APPROVE', subject: 'PAYMENT', reference: { source: 'params', key: 'paymentId' } })
   @Post('staff/payment-reviews/:paymentId/approve')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
   approve(@Req() request: AuthenticatedRequest, @Param('paymentId', ParseUUIDPipe) paymentId: string, @Body() dto: ReviewManualPaymentDto) {
     return this.payments.review(request.user!.id, paymentId, true, dto);
   }
 
+  @AuditBookingCommand({ command: 'RECEIPT_REJECT', subject: 'PAYMENT', reference: { source: 'params', key: 'paymentId' } })
   @Post('staff/payment-reviews/:paymentId/reject')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
   reject(@Req() request: AuthenticatedRequest, @Param('paymentId', ParseUUIDPipe) paymentId: string, @Body() dto: ReviewManualPaymentDto) {

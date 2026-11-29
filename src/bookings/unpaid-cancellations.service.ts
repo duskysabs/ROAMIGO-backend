@@ -1,4 +1,5 @@
 import { assertBookingTransition } from './booking-transition.policy.js';
+import { withBookingAttemptStates } from './booking-command-failure.js';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { BookingCancellation } from '../generated/prisma/client.js';
 import { AccountStatus, AssignmentStatus, BookingStatus, CancellationCategory, CancellationStatus, EmploymentStatus, NotificationType, PaymentStatus, UserRole } from '../generated/prisma/enums.js';
@@ -34,7 +35,7 @@ export class UnpaidCancellationsService {
         throw new ConflictException('This booking already has another cancellation workflow');
       }
       if (booking.bookingStatus !== BookingStatus.AWAITING_PAYMENT) {
-        throw new ConflictException('Only an unpaid booking awaiting payment can use this cancellation path');
+        throw withBookingAttemptStates(new ConflictException('Only an unpaid booking awaiting payment can use this cancellation path'), booking.bookingStatus, BookingStatus.CANCELLED);
       }
       const paid = await tx.payment.findFirst({ where: { bookingId, OR: [
         { paymentStatus: { in: [PaymentStatus.PAID, PaymentStatus.CONFIRMED, PaymentStatus.REFUNDED] } }, { paidAt: { not: null } },

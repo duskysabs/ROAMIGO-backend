@@ -1,3 +1,4 @@
+import { AuditBookingCommand } from '../booking-audit/booking-command-audit.decorator.js';
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { UserRole } from '../generated/prisma/enums.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
@@ -28,6 +29,7 @@ export class BookingsController {
     return this.bookingsService.findMine(request.user!.id, query);
   }
 
+  @AuditBookingCommand({ command: 'SUBMIT', subject: 'QUOTE', reference: { source: 'body', key: 'quoteId' } })
   @Post()
   @Roles(UserRole.CUSTOMER)
   create(
@@ -37,6 +39,7 @@ export class BookingsController {
     return this.bookingsService.submitQuote(request.user!.id, dto);
   }
 
+  @AuditBookingCommand({ command: 'QUOTE', subject: 'NONE' })
   @Post('quote')
   @Roles(UserRole.CUSTOMER)
   previewQuote(
@@ -55,12 +58,14 @@ export class BookingsController {
     return this.bookingsService.findOneMine(request.user!.id, bookingId);
   }
 
+  @AuditBookingCommand({ command: 'CANCEL_UNPAID', subject: 'BOOKING', reference: { source: 'params', key: 'bookingId' } })
   @Post(':bookingId/cancel')
   @Roles(UserRole.CUSTOMER)
   cancel(@Req() request: AuthenticatedRequest, @Param('bookingId', ParseUUIDPipe) bookingId: string, @Body() dto: CancelUnpaidBookingDto) {
     return this.cancellations.cancel(request.user!.id, bookingId, dto);
   }
 
+  @AuditBookingCommand({ command: 'REVIEW_DECISION', subject: 'BOOKING', reference: { source: 'params', key: 'bookingId' } })
   @Post(':bookingId/review-decision')
   @Roles(UserRole.CUSTOMER)
   decideReview(

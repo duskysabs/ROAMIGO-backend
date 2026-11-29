@@ -1,4 +1,5 @@
 import { assertBookingTransition } from '../bookings/booking-transition.policy.js';
+import { withBookingAttemptStates } from '../bookings/booking-command-failure.js';
 import { CursorPageQueryDto } from '../common/dto/cursor-page-query.dto.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
@@ -103,7 +104,7 @@ export class PaymentsService {
       if (current.paymentStatus === next) return tx.payment.findUniqueOrThrow({ where: { id: paymentId }, select: paymentView });
       if (current.paymentStatus !== PaymentStatus.PENDING) throw new ConflictException('Payment review was already resolved');
       if (approve) {
-        if (current.booking.bookingStatus !== BookingStatus.AWAITING_PAYMENT) throw new ConflictException('Booking is not awaiting payment');
+        if (current.booking.bookingStatus !== BookingStatus.AWAITING_PAYMENT) throw withBookingAttemptStates(new ConflictException('Booking is not awaiting payment'), current.booking.bookingStatus, BookingStatus.PAID_AWAITING_ASSIGNMENT);
         assertBookingTransition(current.booking.bookingStatus, BookingStatus.PAID_AWAITING_ASSIGNMENT);
         if (current.currency !== 'PHP' || !current.amount.greaterThan(0) || !current.amount.equals(current.booking.finalQuotedPrice)) {
           throw new ConflictException('Only exact full PHP payment can be approved');

@@ -13,6 +13,7 @@ import {
 } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertBookingTransition } from './booking-transition.policy.js';
+import { withBookingAttemptStates } from './booking-command-failure.js';
 import {
   BookingReviewDecision,
   BookingReviewDecisionDto,
@@ -164,7 +165,7 @@ export class BookingReviewsService {
       });
       if (!booking) throw new NotFoundException('Booking review not found');
       if (booking.bookingStatus !== BookingStatus.BOOKING_REVIEW) {
-        throw new BadRequestException('Booking is not awaiting staff review');
+        throw withBookingAttemptStates(new BadRequestException('Booking is not awaiting staff review'), booking.bookingStatus, BookingStatus.REJECTED);
       }
 
       assertBookingTransition(booking.bookingStatus, BookingStatus.REJECTED);
@@ -173,7 +174,7 @@ export class BookingReviewsService {
         data: { bookingStatus: BookingStatus.REJECTED },
       });
       if (changed.count !== 1) {
-        throw new BadRequestException('Booking review was already resolved');
+        throw withBookingAttemptStates(new BadRequestException('Booking review was already resolved'), booking.bookingStatus, BookingStatus.REJECTED);
       }
 
       await tx.bookingTransition.create({
@@ -215,7 +216,8 @@ export class BookingReviewsService {
       });
       if (!booking) throw new NotFoundException('Booking review not found');
       if (booking.bookingStatus !== BookingStatus.BOOKING_REVIEW) {
-        throw new BadRequestException('Booking review was already resolved');
+        throw withBookingAttemptStates(new BadRequestException('Booking review was already resolved'), booking.bookingStatus,
+          dto.decision === BookingReviewDecision.APPROVE ? BookingStatus.AWAITING_PAYMENT : BookingStatus.CANCELLED);
       }
       if (
         dto.decision === BookingReviewDecision.APPROVE &&
