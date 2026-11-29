@@ -892,6 +892,7 @@ model Notification {
 
   recipient       UserProfile      @relation(fields: [recipientUserId], references: [userId], onDelete: Cascade)
 
+  @@index([recipientUserId, createdAt(sort: Desc), id(sort: Desc)], map: "notification_recipient_created_id_idx")
   @@map("notification")
   @@schema("public")
 }

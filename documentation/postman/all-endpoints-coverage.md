@@ -1,8 +1,8 @@
 # Complete API endpoint coverage
 
-Source revision: 98fee6570219a9788286a318baadd32895453fbe (dev). Inventory is derived from controller classes, method decorators, guards and HTTP status overrides. All controllers are mounted by AppModule or its imported modules.
+Original inventory source: 98fee6570219a9788286a318baadd32895453fbe (dev), with later booking-channel, cancellation, master-data, and notification extensions listed below. Inventory is derived from controller classes, method decorators, guards and HTTP status overrides. All controllers are mounted by AppModule or its imported modules.
 
-70 unique method/path combinations, 159 requests, 61 per-endpoint missing-auth checks. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
+80 unique method/path combinations, 183 requests, 71 per-endpoint missing-auth checks across the original table and extensions. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
 
 | Method | Endpoint | Primary request folder | Access | Source |
 | --- | --- | --- | --- | --- |
@@ -111,3 +111,16 @@ covered by folder 17 and missing-auth folder 14. Authored totals are 76 endpoint
 175 templates and 67 missing-auth cases. Package/pricing mutation bodies are
 unchanged; actor identity and immutable audit evidence are now service-owned.
 These are authored templates, not runtime passes.
+
+
+### Notification inbox extension (#29)
+
+| Endpoint | Collection coverage |
+| --- | --- |
+| GET /notifications | 18 Notification inbox and folder 14 missing-auth case |
+| GET /notifications/unread-count | 18 Notification inbox and folder 14 missing-auth case |
+| PATCH /notifications/:notificationId/read | 18 Notification inbox and folder 14 missing-auth case |
+| PATCH /notifications/read-all | 18 Notification inbox and folder 14 missing-auth case |
+
+The inbox reads and marks only the authenticated recipient's notifications.
+The authored collection totals above include these four routes and eight requests.
