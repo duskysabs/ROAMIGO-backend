@@ -12,7 +12,6 @@ import {
   BookingStatus,
   BookingType,
   NotificationType,
-  PackageStatus,
   StopType,
   UserRole,
 } from '../generated/prisma/enums.js';
@@ -24,6 +23,8 @@ import { RoutingService } from '../routing/routing.service.js';
 import { SubmitBookingQuoteDto } from './dto/submit-booking-quote.dto.js';
 import { FaceToFaceQuoteDto } from './dto/face-to-face-booking.dto.js';
 import { requireStaffOperator } from '../common/staff-operator.js';
+import { TourPackagesReader } from '../tour-packages/tour-packages.reader.js';
+import { VehicleTypesReader } from '../vehicle-types/vehicle-types.reader.js';
 
 type BookingOrigin =
   | { salesChannel: 'ONLINE'; operatorUserId?: never; reason?: never }
@@ -36,6 +37,8 @@ export class BookingsService {
     private readonly prisma: PrismaService,
     private readonly pricingQuoteGateway: PricingQuoteGateway,
     private readonly routing: RoutingService,
+    private readonly vehicleTypes: VehicleTypesReader,
+    private readonly tourPackages: TourPackagesReader,
   ) {}
 
   /** Validates, prices, and persists a customer booking with its route stops. */
@@ -507,11 +510,9 @@ export class BookingsService {
   }
 
   private async validateBookingSelections(dto: CreateBookingDto) {
-    const vehicleType = await this.prisma.vehicleType.findUnique({
-      where: { id: dto.vehicleTypeId },
-    });
+    const vehicleType = await this.vehicleTypes.findActiveForBooking(dto.vehicleTypeId);
 
-    if (!vehicleType || !vehicleType.isActive) {
+    if (!vehicleType) {
       throw new BadRequestException('Selected vehicle type was not found');
     }
 
@@ -520,12 +521,9 @@ export class BookingsService {
     }
 
     // Only staff-approved, active packages may enter the pricing workflow.
-    const tourPackage = await this.prisma.tourPackage.findUnique({
-      where: { id: dto.tourPackageId },
-      include: { stops: { orderBy: { sequenceNumber: 'asc' } } },
-    });
+    const tourPackage = await this.tourPackages.findActiveForBooking(dto.tourPackageId);
 
-    if (!tourPackage || tourPackage.packageStatus !== PackageStatus.ACTIVE) {
+    if (!tourPackage) {
       throw new BadRequestException('Selected tour package is not available');
     }
 
@@ -537,16 +535,8 @@ export class BookingsService {
 
     // Snapshot approved package stops so future package edits cannot rewrite history.
     return {
-      stops: tourPackage.stops.map((stop) => ({
-        stopType: stop.stopType,
-        locationName: stop.locationName,
-        formattedAddress: stop.formattedAddress,
-        latitude: Number(stop.latitude),
-        longitude: Number(stop.longitude),
-        activity: stop.activity,
-        plannedStopMinutes: stop.defaultStopMinutes,
-      })),
-      tourPackageBasePrice: tourPackage.basePrice.toString(),
+      stops: tourPackage.stops,
+      tourPackageBasePrice: tourPackage.basePrice,
       tourPackageDurationMinutes: tourPackage.estimatedDurationMinutes,
     };
   }

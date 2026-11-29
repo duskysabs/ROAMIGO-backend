@@ -5,6 +5,10 @@ import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { BookingsService } from '../../src/bookings/bookings.service.js';
 import { PricingQuoteGateway } from '../../src/pricing/pricing-quote.gateway.js';
 import { RoutingService } from '../../src/routing/routing.service.js';
+import { TourPackagesReader } from '../../src/tour-packages/tour-packages.reader.js';
+import { TourPackagesService } from '../../src/tour-packages/tour-packages.service.js';
+import { VehicleTypesReader } from '../../src/vehicle-types/vehicle-types.reader.js';
+import { VehicleTypesService } from '../../src/vehicle-types/vehicle-types.service.js';
 import {
   AssignmentStatus,
   BookingStatus,
@@ -55,9 +59,9 @@ describe('BookingsService', () => {
           provide: PrismaService,
           useValue: {
             booking: { findMany, findFirst, create },
-            vehicleType: { findUnique: findVehicleType },
+            vehicleType: { findFirst: findVehicleType },
             vehicle: { findFirst: findCapacityMatch },
-            tourPackage: { findUnique: findTourPackage },
+            tourPackage: { findFirst: findTourPackage },
             bookingQuote: { create: createBookingQuote },
           },
         },
@@ -66,6 +70,8 @@ describe('BookingsService', () => {
           useValue: { quote },
         },
         { provide: RoutingService, useValue: { preview: previewRoute } },
+        { provide: VehicleTypesReader, useClass: VehicleTypesService },
+        { provide: TourPackagesReader, useClass: TourPackagesService },
       ],
     }).compile();
 
@@ -385,10 +391,9 @@ describe('BookingsService', () => {
       stops: [],
     } as never);
 
-    expect(findTourPackage).toHaveBeenCalledWith({
-      where: { id: '00000000-0000-4000-8000-000000000003' },
-      include: { stops: { orderBy: { sequenceNumber: 'asc' } } },
-    });
+    expect(findTourPackage).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: '00000000-0000-4000-8000-000000000003', packageStatus: PackageStatus.ACTIVE },
+    }));
     expect(quote).toHaveBeenCalledWith(
       expect.objectContaining({
         stops: [
@@ -402,10 +407,7 @@ describe('BookingsService', () => {
   it('rejects an inactive Tour Package before pricing or persistence', async () => {
     findVehicleType.mockResolvedValue({ id: 'vehicle-type-id', isActive: true });
     findCapacityMatch.mockResolvedValue({ id: 'vehicle-id' });
-    findTourPackage.mockResolvedValue({
-      packageStatus: PackageStatus.INACTIVE,
-      stops: [],
-    });
+    findTourPackage.mockResolvedValue(null);
 
     await expect(
       bookingsService.create('customer-id', {

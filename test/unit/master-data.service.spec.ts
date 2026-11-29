@@ -4,6 +4,7 @@ import { AccountStatus, BookingType, UserRole, VehicleTypeName } from '../../src
 import { VehicleTypesService } from '../../src/vehicle-types/vehicle-types.service.js';
 import { PricingConfigurationsService } from '../../src/pricing/pricing-configurations.service.js';
 import { BookingOptionsService } from '../../src/booking-options/booking-options.service.js';
+import { TourPackagesService } from '../../src/tour-packages/tour-packages.service.js';
 import { BookingsService } from '../../src/bookings/bookings.service.js';
 
 describe('Master-data administration', () => {
@@ -12,12 +13,12 @@ describe('Master-data administration', () => {
     const price = { id: 'price', vehicleTypeId: 'type', isActive: false, effectiveFrom: new Date('2099-01-01'), effectiveUntil: null };
     const tx = {
       $queryRaw: vi.fn(), userProfile: { findUnique: vi.fn().mockResolvedValue({ role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: null }) },
-      vehicleType: { create: vi.fn().mockResolvedValue({ ...type, isActive: false }), findUnique: vi.fn().mockResolvedValue(type), update: vi.fn().mockResolvedValue({ ...type, isActive: false }), findMany: vi.fn().mockResolvedValue([]) },
+      vehicleType: { create: vi.fn().mockResolvedValue({ ...type, isActive: false }), findUnique: vi.fn().mockResolvedValue(type), findFirst: vi.fn().mockResolvedValue(null), update: vi.fn().mockResolvedValue({ ...type, isActive: false }), findMany: vi.fn().mockResolvedValue([]) },
       pricingConfiguration: { create: vi.fn().mockResolvedValue(price), findUnique: vi.fn().mockResolvedValue(price), update: vi.fn().mockResolvedValue({ ...price, isActive: true }), count: vi.fn().mockResolvedValue(0), findMany: vi.fn() },
       masterDataAudit: { create: vi.fn() },
     };
     const prisma = { ...tx, $transaction: vi.fn((callback: (client: typeof tx) => unknown) => callback(tx)) };
-    return { types: new VehicleTypesService(prisma as never), prices: new PricingConfigurationsService(prisma as never), options: new BookingOptionsService(prisma as never), tx, type, price, prisma };
+    return { types: new VehicleTypesService(prisma as never), prices: new PricingConfigurationsService(prisma as never), options: new BookingOptionsService(new VehicleTypesService(prisma as never)), tx, type, price, prisma };
   }
   it('creates inactive supported categories and audits their creation', async () => {
     const { types, tx } = setup(); await types.create('admin', { vehicleType: VehicleTypeName.VAN });
@@ -101,7 +102,7 @@ describe('Master-data administration', () => {
   });
   it('rejects new quotes for an inactive category before pricing', async () => {
     const { prisma, tx } = setup(); tx.vehicleType.findUnique.mockResolvedValue({ id: 'type', vehicleType: VehicleTypeName.VAN, isActive: false });
-    const pricing = { quote: vi.fn() }; const bookings = new BookingsService(prisma as never, pricing as never, {} as never);
+    const pricing = { quote: vi.fn() }; const bookings = new BookingsService(prisma as never, pricing as never, {} as never, new VehicleTypesService(prisma as never), new TourPackagesService(prisma as never));
     await expect(bookings.issueQuote('customer', { bookingType: BookingType.TOUR_PACKAGE, tourPackageId: 'package', vehicleTypeId: 'type', startDatetime: '2099-01-01T08:00:00Z', endDatetime: '2099-01-01T10:00:00Z', passengerCount: 1 })).rejects.toMatchObject({ status: 400 });
     expect(pricing.quote).not.toHaveBeenCalled();
   });

@@ -27,6 +27,26 @@ recalls a Driver or cancels a booking.
 
 ## Package and pricing boundaries
 
+Booking selection consumes `VehicleTypesReader` and `TourPackagesReader`,
+exported by their owning catalog modules. These read-only contracts expose no
+management methods or Prisma records. Active-category lookup returns an ID or
+null; active-package lookup returns a price string, duration and ordered route
+snapshot with numeric coordinates. Missing or inactive selections remain Booking
+validation errors. Booking still rejects an incomplete package before pricing.
+
+Customer booking options delegate to `VehicleTypesReader.listForCustomers()`.
+The vehicle-type module owns active filtering, undeleted fleet capacity projection
+and ordering. Its public id/name/maximumPassengerCapacity response is unchanged.
+Booking-owned historical reads may still include package and category relations
+to display saved bookings; they do not validate new selections through Prisma.
+
+The read-port follow-up changes no endpoints, database schema or authorization
+policy. Focused reader, module-wiring and existing booking fixtures were updated.
+On November 29, 2026 the user reported 59 focused unit tests and nine master-data
+HTTP cases passing, clean lint and a successful Prisma generation/Nest build.
+The PostgreSQL integration fixture was adapted to the reader dependencies; that
+database suite and live runtime checks were not rerun for this follow-up.
+
 Existing endpoint URLs, successful response shapes and frontend mutation bodies
 are retained. Staff can read package management records; only Admin can mutate.
 Package and pricing commands now receive the authenticated actor explicitly and

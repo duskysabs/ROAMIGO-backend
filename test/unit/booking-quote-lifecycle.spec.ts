@@ -46,6 +46,8 @@ describe('BookingsService quote lifecycle', () => {
       prisma as never,
       { quote: vi.fn() } as never,
       {} as never,
+      {} as never,
+      {} as never,
     );
 
     await expect(
@@ -63,6 +65,8 @@ describe('BookingsService quote lifecycle', () => {
       prisma as never,
       { quote: vi.fn() } as never,
       {} as never,
+      {} as never,
+      {} as never,
     );
 
     await expect(
@@ -76,7 +80,7 @@ describe('BookingsService quote lifecycle', () => {
         id: 'existing', quote: { id: 'different-quote' },
       }) },
     };
-    const service = new BookingsService(prisma as never, {} as never, {} as never);
+    const service = new BookingsService(prisma as never, {} as never, {} as never, {} as never, {} as never);
     await expect(service.submitQuote('customer', command)).rejects.toBeInstanceOf(ConflictException);
   });
 
@@ -89,7 +93,7 @@ describe('BookingsService quote lifecycle', () => {
       )) },
       bookingQuote: { findFirst: vi.fn().mockResolvedValue(null) },
     };
-    const service = new BookingsService(prisma as never, {} as never, {} as never);
+    const service = new BookingsService(prisma as never, {} as never, {} as never, {} as never, {} as never);
     await expect(service.submitQuote('customer', command)).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.booking.findFirst).toHaveBeenCalledWith(expect.objectContaining({
       where: { customerUserId: 'customer', idempotencyKey: command.idempotencyKey, salesChannel: 'ONLINE' },
@@ -97,7 +101,7 @@ describe('BookingsService quote lifecycle', () => {
   });
 
   it.each(['', '   '])('rejects a blank key before querying the database', async (key) => {
-    const service = new BookingsService({} as never, {} as never, {} as never);
+    const service = new BookingsService({} as never, {} as never, {} as never, {} as never, {} as never);
     await expect(service.submitQuote('customer', { ...command, idempotencyKey: key }))
       .rejects.toBeInstanceOf(BadRequestException);
   });
@@ -109,7 +113,7 @@ describe('BookingsService quote lifecycle', () => {
       }) },
       bookingQuote: { findFirst: vi.fn().mockResolvedValue(null) },
     };
-    const service = new BookingsService(prisma as never, {} as never, {} as never);
+    const service = new BookingsService(prisma as never, {} as never, {} as never, {} as never, {} as never);
     await expect(service.submitQuote('customer', command)).resolves.toEqual({ id: 'concurrent-booking' });
   });
 
@@ -121,7 +125,7 @@ describe('BookingsService quote lifecycle', () => {
       bookingQuote: { findFirst: vi.fn().mockResolvedValue({ requestSnapshot: snapshot }) },
       $transaction: vi.fn().mockRejectedValue({ code: 'P2002' }),
     };
-    const service = new BookingsService(prisma as never, {} as never, {} as never);
+    const service = new BookingsService(prisma as never, {} as never, {} as never, {} as never, {} as never);
     (service as any).validateBookingSelections = vi.fn();
     (service as any).hasEligibleInternalVehicle = vi.fn().mockResolvedValue(true);
     await expect(service.submitQuote('customer', command)).resolves.toEqual({ id: 'winner' });
@@ -162,6 +166,8 @@ describe('BookingsService quote lifecycle', () => {
     const service = new BookingsService(
       prisma as never,
       { quote: vi.fn() } as never,
+      {} as never,
+      {} as never,
       {} as never,
     );
     // The persisted quote was already validated at issuance. This test isolates
@@ -225,6 +231,8 @@ describe('BookingsService quote lifecycle', () => {
     const service = new BookingsService(
       prisma as never,
       { quote: vi.fn() } as never,
+      {} as never,
+      {} as never,
       {} as never,
     );
     (service as any).validateBookingSelections = vi.fn().mockResolvedValue({});
