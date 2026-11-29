@@ -2,10 +2,27 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { PrismaService } from '../prisma/prisma.service.js';
 import { auditMasterData, requireMasterDataAdmin } from '../common/master-data-audit.js';
 import { CreateVehicleTypeDto, UpdateVehicleTypeDto } from './vehicle-types.dto.js';
+import { VehicleTypesReader, type CustomerVehicleType } from './vehicle-types.reader.js';
 
 @Injectable()
-export class VehicleTypesService {
-  constructor(private readonly prisma: PrismaService) {}
+export class VehicleTypesService extends VehicleTypesReader {
+  constructor(private readonly prisma: PrismaService) { super(); }
+
+  findActiveForBooking(id: string): Promise<{ id: string } | null> {
+    return this.prisma.vehicleType.findFirst({ where: { id, isActive: true }, select: { id: true } });
+  }
+
+  async listForCustomers(): Promise<CustomerVehicleType[]> {
+    const types = await this.prisma.vehicleType.findMany({
+      where: { isActive: true, vehicles: { some: { isDeleted: false } } },
+      select: { id: true, vehicleType: true, vehicles: { where: { isDeleted: false }, select: { passengerCapacity: true } } },
+      orderBy: { vehicleType: 'asc' },
+    });
+    return types.map(type => ({
+      id: type.id, name: type.vehicleType,
+      maximumPassengerCapacity: Math.max(...type.vehicles.map(vehicle => vehicle.passengerCapacity)),
+    }));
+  }
 
   list(actorUserId: string) {
     return this.prisma.$transaction(async tx => {

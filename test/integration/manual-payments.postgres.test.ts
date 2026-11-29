@@ -105,7 +105,7 @@ describe('Manual payments and allocation on isolated Postgres', () => {
       { formattedAddress: 'Synthetic pickup', latitude: 10.3, longitude: 123.9 },
       { formattedAddress: 'Synthetic dropoff', latitude: 10.4, longitude: 123.9 },
     ] }) };
-    const bookings = new BookingsService(prisma as never, gateway, routing as never);
+    const bookings = new BookingsService(prisma as never, gateway, routing as never, new VehicleTypesService(prisma as never), new TourPackagesService(prisma as never));
     const quote = await bookings.issueFaceToFaceQuote(actorUserId, { customerUserId, reason: 'Synthetic customer present', vehicleTypeId, bookingType: BookingType.CUSTOM_TRIP,
       routePlaceIds: ['synthetic-start', 'synthetic-end'], startDatetime: '2099-01-22T08:00:00Z', endDatetime: '2099-01-22T10:00:00Z', passengerCount: 1 });
     const command = { quoteId: quote.quoteId, idempotencyKey: randomUUID() };
@@ -355,7 +355,7 @@ describe('Manual payments and allocation on isolated Postgres', () => {
     const types = new VehicleTypesService(prisma as never);
     const before = await prisma.booking.findFirstOrThrow({ where: { vehicleTypeId } });
     await types.update(actorUserId, vehicleTypeId, { isActive: false });
-    expect(await new BookingOptionsService(prisma as never).vehicleTypes()).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: vehicleTypeId })]));
+    expect(await new BookingOptionsService(new VehicleTypesService(prisma as never)).vehicleTypes()).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: vehicleTypeId })]));
     expect((await prisma.booking.findUniqueOrThrow({ where: { id: before.id } })).vehicleTypeId).toBe(vehicleTypeId);
     await types.update(actorUserId, vehicleTypeId, { isActive: true });
     expect(await prisma.masterDataAudit.count({ where: { recordId: vehicleTypeId, recordType: 'VEHICLE_TYPE' } })).toBe(2);

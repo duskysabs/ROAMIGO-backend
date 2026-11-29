@@ -26,7 +26,7 @@ describe('Server-owned booking sales channel', () => {
     };
     const prisma = { ...tx, $transaction: vi.fn((callback: (client: typeof tx) => unknown) => callback(tx)) };
     const pricing = { quote: vi.fn().mockResolvedValue({ pricingConfigurationId: 'price', finalQuotedPrice: '1200', totalDistanceKm: '0', estimatedDurationMinutes: 120 }) };
-    const service = new BookingsService(prisma as never, pricing as never, {} as never);
+    const service = new BookingsService(prisma as never, pricing as never, {} as never, {} as never, {} as never);
     const internals = service as unknown as { validateBookingSelections: () => Promise<{ stops: [] }>; hasEligibleInternalVehicle: () => Promise<boolean> };
     vi.spyOn(internals, 'validateBookingSelections').mockResolvedValue({ stops: [] });
     vi.spyOn(internals, 'hasEligibleInternalVehicle').mockResolvedValue(true);

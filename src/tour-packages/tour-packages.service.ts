@@ -7,10 +7,35 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateTourPackageDto } from './dto/create-tour-package.dto.js';
 import { ReplaceTourPackageStopsDto } from './dto/replace-tour-package-stops.dto.js';
 import { UpdateTourPackageDto } from './dto/update-tour-package.dto.js';
+import { TourPackagesReader, type BookingPackageSnapshot } from './tour-packages.reader.js';
 
 @Injectable()
-export class TourPackagesService {
-  constructor(private readonly prisma: PrismaService) {}
+export class TourPackagesService extends TourPackagesReader {
+  constructor(private readonly prisma: PrismaService) { super(); }
+
+  async findActiveForBooking(id: string): Promise<BookingPackageSnapshot | null> {
+    const tourPackage = await this.prisma.tourPackage.findFirst({
+      where: { id, packageStatus: PackageStatus.ACTIVE },
+      select: {
+        basePrice: true, estimatedDurationMinutes: true,
+        stops: { orderBy: { sequenceNumber: 'asc' }, select: {
+          stopType: true, locationName: true, formattedAddress: true,
+          latitude: true, longitude: true, activity: true, defaultStopMinutes: true,
+        } },
+      },
+    });
+    if (!tourPackage) return null;
+    return {
+      basePrice: tourPackage.basePrice.toString(),
+      estimatedDurationMinutes: tourPackage.estimatedDurationMinutes,
+      stops: tourPackage.stops.map(stop => ({
+        stopType: stop.stopType, locationName: stop.locationName,
+        formattedAddress: stop.formattedAddress, latitude: Number(stop.latitude),
+        longitude: Number(stop.longitude), activity: stop.activity,
+        plannedStopMinutes: stop.defaultStopMinutes,
+      })),
+    };
+  }
 
   // Package stops are always written from ordered input and never mutate a
   // booking snapshot. Bookings copy their route at submission time.

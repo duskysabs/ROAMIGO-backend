@@ -8,7 +8,7 @@ function setup(driver = false) {
     findMany: vi.fn().mockResolvedValue([{ userId: 'customer', firstName: 'Synthetic', lastName: 'Customer', phoneNumber: null }]),
   } };
   const prisma = { $transaction: vi.fn((callback: (value: typeof tx) => unknown) => callback(tx)) };
-  return { tx, service: new BookingsService(prisma as never, {} as never, {} as never) };
+  return { tx, service: new BookingsService(prisma as never, {} as never, {} as never, {} as never, {} as never) };
 }
 describe('Operator Customer lookup', () => {
   it('returns only identifying fields and bounds active Customer results', async () => {
