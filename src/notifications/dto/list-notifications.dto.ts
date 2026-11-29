@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsEnum, IsIn, IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsEnum, IsIn, IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 import { NotificationType } from '../../generated/prisma/enums.js';
 
 export class ListNotificationsDto {
@@ -7,14 +7,12 @@ export class ListNotificationsDto {
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  page = 1;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
   @Max(50)
   limit = 20;
+
+  @IsOptional()
+  @IsUUID()
+  cursor?: string;
 
   @IsOptional()
   @IsEnum(NotificationType)

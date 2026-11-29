@@ -4,25 +4,24 @@ import { NotificationType } from '../../src/generated/prisma/enums.js';
 import { NotificationsService } from '../../src/notifications/notifications.service.js';
 
 describe('NotificationsService', () => {
-  it('lists only the recipient’s live notifications with bounded pagination and filters', async () => {
+  it('lists only the recipient’s live notifications with a stable cursor and filters', async () => {
     const prisma = {
       notification: {
-        findMany: vi.fn().mockResolvedValue([{ id: 'one' }]),
-        count: vi.fn().mockResolvedValue(21),
+        findMany: vi.fn().mockResolvedValue([{ id: 'one' }, { id: 'two' }, { id: 'three' }]),
       },
     };
     const service = new NotificationsService(prisma as never);
 
     await expect(
       service.list('recipient', {
-        page: 2,
-        limit: 10,
+        cursor: '00000000-0000-4000-8000-000000000001',
+        limit: 2,
         type: NotificationType.BOOKING,
         status: 'unread',
       }),
     ).resolves.toEqual({
-      data: [{ id: 'one' }],
-      meta: { page: 2, limit: 10, total: 21, totalPages: 3 },
+      items: [{ id: 'one' }, { id: 'two' }],
+      nextCursor: 'two',
     });
     const where = prisma.notification.findMany.mock.calls[0][0].where;
     expect(where).toEqual({
@@ -31,11 +30,11 @@ describe('NotificationsService', () => {
       isRead: false,
       OR: [{ expiresAt: null }, { expiresAt: { gt: expect.any(Date) } }],
     });
-    expect(prisma.notification.count).toHaveBeenCalledWith({ where });
     expect(prisma.notification.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        skip: 10,
-        take: 10,
+        cursor: { id: '00000000-0000-4000-8000-000000000001' },
+        skip: 1,
+        take: 3,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       }),
     );

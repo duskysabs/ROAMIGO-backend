@@ -15,23 +15,16 @@ export class NotificationsService {
       notificationType: query.type,
       isRead: query.status === undefined ? undefined : query.status === 'read',
     };
-    const [data, total] = await Promise.all([
-      this.prisma.notification.findMany({
-        where,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        skip: (query.page - 1) * query.limit,
-        take: query.limit,
-      }),
-      this.prisma.notification.count({ where }),
-    ]);
+    const rows = await this.prisma.notification.findMany({
+      where,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: query.limit + 1,
+      ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+    });
+    const items = rows.slice(0, query.limit);
     return {
-      data,
-      meta: {
-        page: query.page,
-        limit: query.limit,
-        total,
-        totalPages: Math.ceil(total / query.limit),
-      },
+      items,
+      nextCursor: rows.length > query.limit ? items.at(-1)?.id ?? null : null,
     };
   }
 

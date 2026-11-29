@@ -69,17 +69,16 @@ describe('Notification inbox HTTP access', () => {
 
   it('uses the authenticated identity and validates list filters', async () => {
     list.mockResolvedValue({
-      data: [],
-      meta: { page: 2, limit: 5, total: 0, totalPages: 0 },
+      items: [], nextCursor: null,
     });
     await request(app.getHttpServer())
-      .get('/notifications?page=2&limit=5&status=unread&type=BOOKING')
+      .get('/notifications?cursor=00000000-0000-4000-8000-000000000001&limit=5&status=unread&type=BOOKING')
       .set('Authorization', 'Bearer token')
       .expect(HttpStatus.OK);
     expect(list).toHaveBeenCalledWith(
       'customer-user',
       expect.objectContaining({
-        page: 2,
+        cursor: '00000000-0000-4000-8000-000000000001',
         limit: 5,
         status: 'unread',
         type: 'BOOKING',
@@ -87,6 +86,10 @@ describe('Notification inbox HTTP access', () => {
     );
     await request(app.getHttpServer())
       .get('/notifications?limit=51')
+      .set('Authorization', 'Bearer token')
+      .expect(HttpStatus.BAD_REQUEST);
+    await request(app.getHttpServer())
+      .get('/notifications?cursor=not-a-uuid')
       .set('Authorization', 'Bearer token')
       .expect(HttpStatus.BAD_REQUEST);
     expect(list).toHaveBeenCalledOnce();

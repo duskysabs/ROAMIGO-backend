@@ -1,15 +1,11 @@
 # Complete API endpoint coverage
 
-Source baseline: 98fee6570219a9788286a318baadd32895453fbe (dev), plus this branch's Notification Inbox. Inventory is derived from controller classes, method decorators, guards and HTTP status overrides. All controllers are mounted by AppModule or its imported modules.
+Original inventory source: 98fee6570219a9788286a318baadd32895453fbe (dev), with later booking-channel, cancellation, master-data, and notification extensions listed below. Inventory is derived from controller classes, method decorators, guards and HTTP status overrides. All controllers are mounted by AppModule or its imported modules.
 
-74 unique method/path combinations, 167 requests, 65 per-endpoint missing-auth checks. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
+80 unique method/path combinations, 183 requests, 71 per-endpoint missing-auth checks across the original table and extensions. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
 
 | Method | Endpoint | Primary request folder | Access | Source |
 | --- | --- | --- | --- | --- |
-| GET | /notifications | 16 Notification inbox | Authenticated | [controller](../../src/notifications/notifications.controller.ts) |
-| GET | /notifications/unread-count | 16 Notification inbox | Authenticated | [controller](../../src/notifications/notifications.controller.ts) |
-| PATCH | /notifications/:notificationId/read | 16 Notification inbox | Authenticated | [controller](../../src/notifications/notifications.controller.ts) |
-| PATCH | /notifications/read-all | 16 Notification inbox | Authenticated | [controller](../../src/notifications/notifications.controller.ts) |
 | POST | /admin/fleet/drivers/:driverId/deactivate | 13 Scratch cleanup only | ADMIN | [src/fleet/fleet-admin.controller.ts](https://github.com/duskysabs/ROAMIGO-backend/blob/98fee6570219a9788286a318baadd32895453fbe/src/fleet/fleet-admin.controller.ts#L46) |
 | PATCH | /admin/fleet/drivers/:driverId | 04 Scratch fleet and readiness | ADMIN | [src/fleet/fleet-admin.controller.ts](https://github.com/duskysabs/ROAMIGO-backend/blob/98fee6570219a9788286a318baadd32895453fbe/src/fleet/fleet-admin.controller.ts#L38) |
 | POST | /admin/fleet/drivers | 04 Scratch fleet and readiness | ADMIN | [src/fleet/fleet-admin.controller.ts](https://github.com/duskysabs/ROAMIGO-backend/blob/98fee6570219a9788286a318baadd32895453fbe/src/fleet/fleet-admin.controller.ts#L33) |
@@ -85,4 +81,46 @@ Source baseline: 98fee6570219a9788286a318baadd32895453fbe (dev), plus this branc
 
 Role logins, customer onboarding, signup for a scratch employee, reversible readiness changes, submission replay, review alternatives, missing authentication for every protected endpoint, ownership denials and invalid DTO/state inputs are separate requests. Terminal alternatives deliberately require distinct records/scenarios.
 
-Not implemented endpoints (refunds, general turnaround release, partner APIs, notification delivery, and notification preferences) are not invented. The timeout endpoint is exercised, but proving expiration requires a genuinely overdue unanswered assignment. No artificial sleep or deadline rewrite is included.
+Not implemented endpoints (refunds, general turnaround release, partner APIs and general notification reads) are not invented. The timeout endpoint is exercised, but proving expiration requires a genuinely overdue unanswered assignment. No artificial sleep or deadline rewrite is included.
+
+
+### Booking-channel extension (#63)
+
+| Endpoint | Collection coverage |
+| --- | --- |
+| POST /staff/bookings/face-to-face/quote | 08b operator quote and folder 14 missing-auth case |
+| POST /staff/bookings/face-to-face | 08b operator submit/replay and folder 14 missing-auth case |
+
+Folder 08b includes ONLINE manual-receipt denial. Folder 09 uses FACE_TO_FACE
+fixture variables. The authored totals are now 72 endpoints, 164 templates and
+63 missing-auth checks. These counts do not claim live execution.
+
+
+### Unpaid cancellation extension (#65)
+
+POST /bookings/:bookingId/cancel is covered by folder 16 owner/replay requests,
+folder 15 Staff denial and folder 14 missing-auth. Authored collection totals:
+73 endpoints, 168 templates and 64 missing-auth cases. No new collection requests
+were executed during implementation. See ../api/unpaid-cancellation.md.
+
+
+### Master-data extension (#22)
+
+GET/POST /admin/vehicle-types and PATCH /admin/vehicle-types/:vehicleTypeId are
+covered by folder 17 and missing-auth folder 14. Authored totals are 76 endpoints,
+175 templates and 67 missing-auth cases. Package/pricing mutation bodies are
+unchanged; actor identity and immutable audit evidence are now service-owned.
+These are authored templates, not runtime passes.
+
+
+### Notification inbox extension (#29)
+
+| Endpoint | Collection coverage |
+| --- | --- |
+| GET /notifications | 18 Notification inbox and folder 14 missing-auth case |
+| GET /notifications/unread-count | 18 Notification inbox and folder 14 missing-auth case |
+| PATCH /notifications/:notificationId/read | 18 Notification inbox and folder 14 missing-auth case |
+| PATCH /notifications/read-all | 18 Notification inbox and folder 14 missing-auth case |
+
+The inbox reads and marks only the authenticated recipient's notifications.
+The authored collection totals above include these four routes and eight requests.
