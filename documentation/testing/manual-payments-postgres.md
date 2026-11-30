@@ -2,6 +2,25 @@
 
 ## Current evidence
 
+November 30 versioned-consent rehearsal: all 12 migrations applied to a new
+disposable local database and all 25 PostgreSQL cases passed after correcting a
+history-delegate test fixture. A separate legacy-database copy verified current
+offer capture without fabricated consent. This also executes the previously
+pending rejected-command audit and controlled review-lock cases described below.
+See [the complete record](./review-consent-rehearsal.md). Hosted migrations remain
+unapplied by this rehearsal.
+
+November 30 Booking Review follow-up: two authored cases hold a booking row lock
+while an offer update or Customer decision waits, then commit resolution and
+verify the waiting command cannot change the resolved review or offer. These
+cases and the full updated suite are not run. This follow-up adds no migration.
+
+November 30 rejected-command audit follow-up: the eleventh migration adds an
+append-only failure ledger. The authored database case verifies that it survives
+a separate command rollback, rejects modification/deletion/truncation, and denies
+anon/authenticated access. This migration and the updated database suite are not
+run. Use only the fresh disposable target described below, not the hosted project.
+
 November 24 pricing-switch follow-up: all nine migrations applied to the fresh
 local `roamigo_pricing_switch_test` database and all 20 integration cases passed,
 including rollback when switch audit insertion fails and one winner under

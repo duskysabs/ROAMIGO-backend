@@ -294,6 +294,7 @@ model UserProfile {
   operatorBookingQuotes BookingQuote[] @relation("OperatorBookingQuotes")
   masterDataAudits MasterDataAudit[]
   bookingTransitions BookingTransition[]
+  reviewEvents BookingReviewEvent[]
   paymentAudits PaymentAudit[]
   assignmentRequests AssignmentRequest[]
   driverEvents DriverEvent[]
@@ -480,6 +481,7 @@ model Booking {
   quote                    BookingQuote?
   transitions              BookingTransition[]
   assignmentRequest        AssignmentRequest?
+  reviewEvents             BookingReviewEvent[]
 
   @@index([customerUserId, createdAt])
   @@unique([customerUserId, idempotencyKey])
@@ -517,6 +519,25 @@ model BookingQuote {
 
   @@index([customerUserId, expiresAt])
   @@map("booking_quote")
+  @@schema("public")
+}
+
+model BookingCommandAttempt {
+  id                 String         @id @default(uuid()) @db.Uuid @map("booking_command_attempt_id")
+  actorUserId        String         @db.Uuid @map("actor_user_id")
+  command            String         @db.VarChar(40)
+  subjectType        String         @db.VarChar(20) @map("subject_type")
+  requestedReference String?        @db.Uuid @map("requested_reference")
+  outcome            String         @db.VarChar(10)
+  reasonCode         String         @db.VarChar(40) @map("reason_code")
+  httpStatus         Int            @map("http_status")
+  previousState      BookingStatus? @map("previous_state")
+  nextState          BookingStatus? @map("next_state")
+  occurredAt         DateTime       @default(now()) @db.Timestamptz(3) @map("occurred_at")
+
+  @@index([actorUserId, occurredAt])
+  @@index([subjectType, requestedReference, occurredAt], map: "booking_command_attempt_subject_reference_time_idx")
+  @@map("booking_command_attempt")
   @@schema("public")
 }
 
@@ -843,6 +864,24 @@ model Refund {
   @@schema("public")
 }
 
+model BookingReviewEvent {
+  id            String         @id @default(uuid()) @db.Uuid @map("booking_review_event_id")
+  bookingId     String         @db.Uuid @map("booking_id")
+  actorUserId   String         @db.Uuid @map("actor_user_id")
+  action        String         @db.VarChar(30)
+  offerVersion  Int?           @map("offer_version")
+  snapshot      Json?          @db.JsonB
+  nextState     BookingStatus? @map("next_state")
+  occurredAt    DateTime       @default(now()) @db.Timestamptz(3) @map("occurred_at")
+
+  booking       Booking        @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  actor         UserProfile    @relation(fields: [actorUserId], references: [userId], onDelete: Restrict)
+
+  @@index([bookingId, occurredAt])
+  @@map("booking_review_event")
+  @@schema("public")
+}
+
 model OutsourcedDetails {
   id                String      @id @default(uuid()) @db.Uuid @map("outsourced_details_id")
   bookingId         String      @unique @db.Uuid @map("booking_id")
@@ -855,6 +894,8 @@ model OutsourcedDetails {
   agreedCost        Decimal     @db.Decimal(12, 2) @map("agreed_cost")
   recordedByStaffId String      @db.Uuid @map("recorded_by_staff_id")
   recordedAt        DateTime    @default(now()) @db.Timestamptz(3) @map("recorded_at")
+  version           Int         @default(1)
+  customerTerms     String      @default("") @db.VarChar(2000) @map("customer_terms")
 
   booking           Booking     @relation(fields: [bookingId], references: [id], onDelete: Cascade)
   vehicleType       VehicleType @relation(fields: [vehicleTypeId], references: [id], onDelete: Restrict)

@@ -17,6 +17,7 @@ import { PaymentsModule } from './payments/payments.module.js';
 import { DriverModule } from './driver/driver.module.js';
 import { VehicleTypesModule } from './vehicle-types/vehicle-types.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
+import { BookingCommandAuditModule } from './booking-audit/booking-command-audit.module.js';
 
 // export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -46,6 +47,7 @@ import { NotificationsModule } from './notifications/notifications.module.js';
     DriverModule,
     VehicleTypesModule,
     NotificationsModule,
+    BookingCommandAuditModule,
   ],
   controllers: [AppController],
   providers: [AppService],

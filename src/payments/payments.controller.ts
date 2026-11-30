@@ -1,3 +1,4 @@
+import { AuditBookingCommand } from '../booking-audit/booking-command-audit.decorator.js';
 import { CursorPageQueryDto } from '../common/dto/cursor-page-query.dto.js';
 import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
@@ -26,6 +27,7 @@ export class PaymentsController {
     return this.paymongo.acceptWebhook(typeof signature === 'string' ? signature : undefined, request.rawBody);
   }
 
+  @AuditBookingCommand({ command: 'RECEIPT_RECORD', subject: 'BOOKING', reference: { source: 'params', key: 'bookingId' } })
   @Post('staff/bookings/:bookingId/payments/manual')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
   record(@Req() request: AuthenticatedRequest, @Param('bookingId', ParseUUIDPipe) bookingId: string, @Body() dto: RecordManualPaymentDto) {
@@ -44,12 +46,14 @@ export class PaymentsController {
     return this.payments.pending(request.user!.id, query);
   }
 
+  @AuditBookingCommand({ command: 'RECEIPT_APPROVE', subject: 'PAYMENT', reference: { source: 'params', key: 'paymentId' } })
   @Post('staff/payment-reviews/:paymentId/approve')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
   approve(@Req() request: AuthenticatedRequest, @Param('paymentId', ParseUUIDPipe) paymentId: string, @Body() dto: ReviewManualPaymentDto) {
     return this.payments.review(request.user!.id, paymentId, true, dto);
   }
 
+  @AuditBookingCommand({ command: 'RECEIPT_REJECT', subject: 'PAYMENT', reference: { source: 'params', key: 'paymentId' } })
   @Post('staff/payment-reviews/:paymentId/reject')
   @Roles(UserRole.ADMIN, UserRole.STAFF)
   reject(@Req() request: AuthenticatedRequest, @Param('paymentId', ParseUUIDPipe) paymentId: string, @Body() dto: ReviewManualPaymentDto) {

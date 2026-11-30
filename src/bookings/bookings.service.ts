@@ -655,6 +655,8 @@ export class BookingsService {
       })),
       outsourcedDetails: booking.outsourcedDetails
         ? {
+            version: booking.outsourcedDetails.version,
+            customerTerms: booking.outsourcedDetails.customerTerms,
             vehicleModel: booking.outsourcedDetails.vehicleModel,
             plateNumber: booking.outsourcedDetails.plateNumber,
             vehicleProvider: booking.outsourcedDetails.vehicleProvider,

@@ -1,4 +1,5 @@
 import { assertBookingTransition } from '../bookings/booking-transition.policy.js';
+import { withBookingAttemptStates } from '../bookings/booking-command-failure.js';
 import { CursorPageQueryDto } from '../common/dto/cursor-page-query.dto.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
@@ -106,7 +107,7 @@ export class PaymentsService {
       if (current.paymentStatus === next) return tx.payment.findUniqueOrThrow({ where: { id: paymentId }, select: paymentView });
       if (current.paymentStatus !== PaymentStatus.PENDING) throw new ConflictException('Payment review was already resolved');
       if (approve) {
-        if (current.booking.bookingStatus !== BookingStatus.AWAITING_PAYMENT) throw new ConflictException('Booking is not awaiting payment');
+        if (current.booking.bookingStatus !== BookingStatus.AWAITING_PAYMENT) throw withBookingAttemptStates(new ConflictException('Booking is not awaiting payment'), current.booking.bookingStatus, BookingStatus.PAID_AWAITING_ASSIGNMENT);
         if (await tx.paymongoCheckout.findUnique({ where: { bookingId: current.bookingId }, select: { bookingId: true } })) {
           throw new ConflictException('A PayMongo checkout already exists for this booking');
         }

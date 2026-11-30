@@ -3550,6 +3550,18 @@
                   "(function(){pm.test('HTTP 200',()=>pm.expect(pm.response.code).to.eql(200));if(pm.response.code!==200)return;pm.test('JSON response',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));const j=pm.response.json();const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;pm.test('Paginated response',()=>{pm.expect(j.items).to.be.an('array');pm.expect(j).to.have.property('nextCursor');});})();"
                 ]
               }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const reviewOffer = pm.response.json().outsourcedDetails;",
+                  "  if (reviewOffer) pm.collectionVariables.set('reviewOfferVersion', reviewOffer.version); else pm.collectionVariables.unset('reviewOfferVersion');",
+                  "}"
+                ]
+              }
             }
           ],
           "request": {
@@ -3604,6 +3616,18 @@
                 "type": "text/javascript",
                 "exec": [
                   "(function(){pm.test('HTTP 200',()=>pm.expect(pm.response.code).to.eql(200));if(pm.response.code!==200)return;pm.test('JSON response',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));const j=pm.response.json();const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;pm.test('Record has an ID',()=>pm.expect(j.id).to.match(uuidPattern));pm.test('Separate state categories',()=>{pm.expect(j.paymentStates).to.be.an('array');pm.expect(j.assignmentStates).to.be.an('array');});})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const reviewOffer = pm.response.json().outsourcedDetails;",
+                  "  if (reviewOffer) pm.collectionVariables.set('reviewOfferVersion', reviewOffer.version); else pm.collectionVariables.unset('reviewOfferVersion');",
+                  "}"
                 ]
               }
             }
@@ -4995,6 +5019,18 @@
                   "(function(){pm.test('HTTP 200',()=>pm.expect(pm.response.code).to.eql(200));if(pm.response.code!==200)return;pm.test('JSON response',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));const j=pm.response.json();const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;pm.test('Record has an ID',()=>pm.expect(j.id).to.match(uuidPattern));pm.test(\"bookingStatus = BOOKING_REVIEW\",()=>pm.expect(j.bookingStatus).to.eql(\"BOOKING_REVIEW\"));})();"
                 ]
               }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const reviewOffer = pm.response.json().outsourcedDetails;",
+                  "  pm.collectionVariables.set('reviewExpectedVersion', reviewOffer ? reviewOffer.version : 0);",
+                  "}"
+                ]
+              }
             }
           ],
           "request": {
@@ -5075,7 +5111,7 @@
             "description": "Endpoint: PUT /staff/booking-reviews/:bookingId/outsourced-details. Expected HTTP 200.\n\nChanges test data; runWrites=true required.\n\nScenario: review-approve, review-customer-reject.\n\nRequired variables: reviewBookingId.\n\nMissing prerequisites are reported as skipped, not passed.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"vehicleModel\": \"QA outsourced van\",\n  \"plateNumber\": \"QA-EXTERNAL\",\n  \"vehicleProvider\": \"Synthetic QA provider\",\n  \"driverName\": \"QA Driver\",\n  \"driverContact\": \"+12025550123\",\n  \"agreedCost\": 100\n}",
+              "raw": "{\n  \"expectedVersion\": {{reviewExpectedVersion}},\n  \"customerTerms\": \"Synthetic pickup included. Review the agreed itinerary before approval.\",\n  \"vehicleModel\": \"QA outsourced van\",\n  \"plateNumber\": \"QA-EXTERNAL\",\n  \"vehicleProvider\": \"Synthetic QA provider\",\n  \"driverName\": \"QA Driver\",\n  \"driverContact\": \"+12025550123\",\n  \"agreedCost\": 100\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5083,7 +5119,8 @@
               }
             }
           },
-          "response": []
+          "response": [],
+          "description": "\nRead the current Staff review first. reviewExpectedVersion is zero only when no offer exists; reload after a conflict or uncertain save."
         },
         {
           "id": "dfaf4344-3c16-5518-a876-76e9de5797f7",
@@ -5145,7 +5182,7 @@
             "description": "Endpoint: POST /bookings/:bookingId/review-decision. Expected HTTP 201.\n\nChanges test data; runWrites=true required.\n\nScenario: review-approve.\n\nRequired variables: reviewBookingId.\n\nMissing prerequisites are reported as skipped, not passed.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"decision\": \"APPROVE\"\n}",
+              "raw": "{\n  \"decision\": \"APPROVE\",\n  \"offerVersion\": {{reviewOfferVersion}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5153,7 +5190,8 @@
               }
             }
           },
-          "response": []
+          "response": [],
+          "description": "\nRead the Customer booking first and review its offer, quote and terms. Send that displayed reviewOfferVersion. Omit offerVersion only for REJECT before an offer exists."
         },
         {
           "id": "c4e316e9-26c0-5631-ac04-3aabbba08ce7",
@@ -5215,7 +5253,7 @@
             "description": "Endpoint: POST /bookings/:bookingId/review-decision. Expected HTTP 201.\n\nChanges test data; runWrites=true required.\n\nScenario: review-customer-reject.\n\nRequired variables: reviewBookingId.\n\nMissing prerequisites are reported as skipped, not passed.",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"decision\": \"REJECT\"\n}",
+              "raw": "{\n  \"decision\": \"REJECT\",\n  \"offerVersion\": {{reviewOfferVersion}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5223,7 +5261,8 @@
               }
             }
           },
-          "response": []
+          "response": [],
+          "description": "\nRead the Customer booking first and review its offer, quote and terms. Send that displayed reviewOfferVersion. Omit offerVersion only for REJECT before an offer exists."
         },
         {
           "id": "1da10bdb-cbfa-523c-a08c-0dcb9f8f8ada",
@@ -5934,6 +5973,18 @@
                   "(function(){pm.test('HTTP 401',()=>pm.expect(pm.response.code).to.eql(401));if(pm.response.code!==401)return;pm.test('JSON response',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));const j=pm.response.json();const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;pm.test('Authentication required',()=>pm.expect(j.statusCode).to.eql(401));})();"
                 ]
               }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const reviewOffer = pm.response.json().outsourcedDetails;",
+                  "  pm.collectionVariables.set('reviewExpectedVersion', reviewOffer ? reviewOffer.version : 0);",
+                  "}"
+                ]
+              }
             }
           ],
           "request": {
@@ -6000,7 +6051,7 @@
             "description": "Endpoint: PUT /staff/booking-reviews/:bookingId/outsourced-details. Expected HTTP 401.\n\nMissing prerequisites are reported as skipped, not passed.",
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"expectedVersion\": {{reviewExpectedVersion}},\n  \"customerTerms\": \"Synthetic pickup included. Review the agreed itinerary before approval.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6008,7 +6059,8 @@
               }
             }
           },
-          "response": []
+          "response": [],
+          "description": "\nRead the current Staff review first. reviewExpectedVersion is zero only when no offer exists; reload after a conflict or uncertain save."
         },
         {
           "id": "235fa455-bcc3-5f7c-a9de-ea17f151aead",
@@ -6107,6 +6159,18 @@
                 "type": "text/javascript",
                 "exec": [
                   "(function(){pm.test('HTTP 401',()=>pm.expect(pm.response.code).to.eql(401));if(pm.response.code!==401)return;pm.test('JSON response',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));const j=pm.response.json();const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;pm.test('Authentication required',()=>pm.expect(j.statusCode).to.eql(401));})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const reviewOffer = pm.response.json().outsourcedDetails;",
+                  "  if (reviewOffer) pm.collectionVariables.set('reviewOfferVersion', reviewOffer.version); else pm.collectionVariables.unset('reviewOfferVersion');",
+                  "}"
                 ]
               }
             }
@@ -6284,6 +6348,18 @@
                   "(function(){pm.test('HTTP 401',()=>pm.expect(pm.response.code).to.eql(401));if(pm.response.code!==401)return;pm.test('JSON response',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));const j=pm.response.json();const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;pm.test('Authentication required',()=>pm.expect(j.statusCode).to.eql(401));})();"
                 ]
               }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const reviewOffer = pm.response.json().outsourcedDetails;",
+                  "  if (reviewOffer) pm.collectionVariables.set('reviewOfferVersion', reviewOffer.version); else pm.collectionVariables.unset('reviewOfferVersion');",
+                  "}"
+                ]
+              }
             }
           ],
           "request": {
@@ -6350,7 +6426,7 @@
             "description": "Endpoint: POST /bookings/:bookingId/review-decision. Expected HTTP 401.\n\nMissing prerequisites are reported as skipped, not passed.",
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"offerVersion\": {{reviewOfferVersion}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -6358,7 +6434,8 @@
               }
             }
           },
-          "response": []
+          "response": [],
+          "description": "\nRead the Customer booking first and review its offer, quote and terms. Send that displayed reviewOfferVersion. Omit offerVersion only for REJECT before an offer exists."
         },
         {
           "id": "63f5f845-63ef-539c-ab3f-8f319557fc3c",
@@ -9810,6 +9887,18 @@
                 "type": "text/javascript",
                 "exec": [
                   "(function(){pm.test('HTTP 404',()=>pm.expect(pm.response.code).to.eql(404));if(pm.response.code!==404)return;pm.test('JSON response',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));const j=pm.response.json();const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;pm.test('Stable error status',()=>pm.expect(j.statusCode).to.eql(404));pm.test('No record is returned',()=>pm.expect(j).not.to.have.property('id'));})();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const reviewOffer = pm.response.json().outsourcedDetails;",
+                  "  if (reviewOffer) pm.collectionVariables.set('reviewOfferVersion', reviewOffer.version); else pm.collectionVariables.unset('reviewOfferVersion');",
+                  "}"
                 ]
               }
             }

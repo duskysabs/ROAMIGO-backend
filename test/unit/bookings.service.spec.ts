@@ -103,6 +103,15 @@ describe('BookingsService', () => {
     });
   });
 
+  it('returns the consent version and terms without internal cost or review history', async () => {
+    findFirst.mockResolvedValue({ ...bookingRead, outsourcedDetails: { version: 2, customerTerms: 'Pickup included', vehicleModel: 'Synthetic van', plateNumber: 'TEST', vehicleProvider: 'Synthetic provider', driverName: 'Synthetic Driver', driverContact: 'Synthetic contact', agreedCost: '1000.00', recordedByStaffId: 'staff', recordedAt: new Date('2026-11-30T00:00:00Z') }, reviewEvents: [{ action: 'OFFER_RECORDED', snapshot: { agreedCost: '1000.00' } }] });
+    const result = await bookingsService.findOneMine('customer-id', 'booking-id');
+    expect(result.outsourcedDetails).toMatchObject({ version: 2, customerTerms: 'Pickup included' });
+    expect(result.outsourcedDetails).not.toHaveProperty('agreedCost');
+    expect(result.outsourcedDetails).not.toHaveProperty('recordedByStaffId');
+    expect(result).not.toHaveProperty('reviewEvents');
+  });
+
   it('returns a booking only when it belongs to the authenticated customer', async () => {
     const booking = bookingRead;
     findFirst.mockResolvedValue(booking);

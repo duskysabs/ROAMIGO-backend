@@ -1,4 +1,4 @@
-import { IsEnum } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, Min } from 'class-validator';
 
 export enum BookingReviewDecision {
   APPROVE = 'APPROVE',
@@ -7,4 +7,5 @@ export enum BookingReviewDecision {
 
 export class BookingReviewDecisionDto {
   @IsEnum(BookingReviewDecision) decision!: BookingReviewDecision;
+  @IsOptional() @IsInt() @Min(1) offerVersion?: number;
 }
