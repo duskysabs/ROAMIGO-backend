@@ -15,6 +15,7 @@ describe('Server-owned booking sales channel', () => {
       requestSnapshot: { ...request, stops: [] }, pricingConfiguration: { baseRate: '1200' },
       pricingConfigId: 'price', totalDistanceKm: '0', estimatedDurationMinutes: 120, finalQuotedPrice: '1200' };
     const tx = {
+      paymentPolicy: { findFirst: vi.fn().mockResolvedValue(null) },
       $queryRaw: vi.fn(),
       userProfile: { findUnique: vi.fn(({ where }) => Promise.resolve(where.userId !== 'customer'
         ? { role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: null }

@@ -26,6 +26,7 @@ import { requireStaffOperator } from '../common/staff-operator.js';
 import { TourPackagesReader } from '../tour-packages/tour-packages.reader.js';
 import { VehicleTypesReader } from '../vehicle-types/vehicle-types.reader.js';
 import { assertBookingTransition } from './booking-transition.policy.js';
+import { paymentDeadline } from '../payment-policies/payment-deadline.js';
 
 type BookingOrigin =
   | { salesChannel: 'ONLINE'; operatorUserId?: never; reason?: never }
@@ -371,8 +372,16 @@ export class BookingsService {
             'Quote is expired, consumed, or unavailable',
           );
         }
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(190016)`;
+        const policy = await tx.paymentPolicy.findFirst({ where: { isActive: true } });
+        const submittedAt = new Date();
+        const deadline = policy ? {
+          paymentDueAt: paymentDeadline(policy, new Date(snapshot.startDatetime), submittedAt),
+          paymentPolicySnapshot: { policyId: policy.id, timezone: 'Asia/Manila', daysBefore: policy.daysBefore, cutoffMinute: policy.cutoffMinute, lateBookingMode: policy.lateBookingMode, graceMinutes: policy.graceMinutes, appliedAt: submittedAt.toISOString(), automaticCancellationEnabled: false },
+        } : {};
         const booking = await tx.booking.create({
           data: {
+            ...deadline,
             customerUserId,
             salesChannel: origin.salesChannel,
             idempotencyKey: command.idempotencyKey,
@@ -638,6 +647,8 @@ export class BookingsService {
       estimatedDurationMinutes: booking.estimatedDurationMinutes,
       finalQuotedPrice: booking.finalQuotedPrice.toString(),
       createdAt: booking.createdAt,
+      paymentDueAt: booking.paymentDueAt ?? null,
+      paymentPolicy: booking.paymentPolicySnapshot ?? null,
       tourPackage: booking.tourPackage
         ? { id: booking.tourPackage.id, name: booking.tourPackage.packageName }
         : null,
