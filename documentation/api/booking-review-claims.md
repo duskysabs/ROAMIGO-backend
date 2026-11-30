@@ -44,9 +44,13 @@ backend together because existing offer/rejection commands now require ownership
 No claim is automatically expired. Admin takeover/release provides recovery for
 an unavailable handler; expiry duration and broader close policy remain open.
 
-Tests, lint, builds, migration application and browser verification for this slice
-are not run. Authored coverage includes role/Driver denial, one concurrent winner,
-stale release, Admin recovery, matching retries and Customer-resolution release.
+Verification on November 30, 2026 passed: 29 focused unit tests, 10 HTTP tests,
+lint and build. A fresh disposable PostgreSQL database applied all 13 migrations
+and passed 26 database tests. Browser verification covered Staff claim, reasoned
+release, disabled editing without ownership, Admin takeover with a reason, offer
+editing after takeover and Customer approval while the Admin held the claim.
+Stored evidence confirmed claim version 5 with no owner or claim time after
+approval, one booking transition and no payment or assignment for that review.
 
 ## User-run checks
 
