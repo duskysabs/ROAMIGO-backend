@@ -13,6 +13,13 @@ import { PaymongoService } from './paymongo.service.js';
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService, private readonly paymongo: PaymongoService) {}
 
+  @AuditBookingCommand({ command: 'ONLINE_RECONCILE', subject: 'BOOKING', reference: { source: 'params', key: 'bookingId' } })
+  @Post('staff/bookings/:bookingId/payments/paymongo/reconcile')
+  @Roles(UserRole.ADMIN, UserRole.STAFF)
+  reconcile(@Req() request: AuthenticatedRequest, @Param('bookingId', ParseUUIDPipe) bookingId: string, @Body() dto: ReviewManualPaymentDto) {
+    return this.paymongo.reconcile(request.user!.id, bookingId, dto.reason);
+  }
+
   @AuditBookingCommand({ command: 'ONLINE_CHECKOUT', subject: 'BOOKING', reference: { source: 'params', key: 'bookingId' } })
   @Post('bookings/:bookingId/payments/paymongo/checkout')
   @Roles(UserRole.CUSTOMER)

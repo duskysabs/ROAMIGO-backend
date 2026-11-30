@@ -6,6 +6,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AssignmentsService } from '../assignments/assignments.service.js';
 import { createTestCheckout, getVerifiedTestPayment, PaymongoRejectedRequest, testSecretKey } from './paymongo-client.js';
 import { validTestSignature } from './paymongo-signature.js';
+import { requireStaffOperator } from '../common/staff-operator.js';
 
 type Event = { data?: { id?: unknown; attributes?: { type?: unknown; livemode?: unknown; data?: { id?: unknown } } } };
 
@@ -95,12 +96,32 @@ export class PaymongoService {
     if (await this.prisma.paymongoWebhookEvent.findUnique({ where: { eventId }, select: { eventId: true } })) {
       return { received: true, duplicate: true };
     }
+    await this.settleVerifiedPayment(sessionId, eventId);
+    return { received: true };
+  }
+
+  async reconcile(actorUserId: string, bookingId: string, reason: string) {
+    if (typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 500) {
+      throw new BadRequestException('A reconciliation reason of 3 to 500 characters is required');
+    }
+    const checkout = await this.prisma.$transaction(async (tx) => {
+      await requireStaffOperator(tx, actorUserId);
+      const stored = await tx.paymongoCheckout.findUnique({ where: { bookingId } });
+      if (!stored?.sessionId) throw new ConflictException('No recorded checkout session is available; manual provider investigation is required');
+      return stored;
+    });
+    await this.settleVerifiedPayment(checkout.sessionId!, undefined, { actorUserId, reason: reason.trim() });
+    return { reconciled: true };
+  }
+
+  private async settleVerifiedPayment(sessionId: string, eventId?: string, operator?: { actorUserId: string; reason: string }) {
     const confirmed = await getVerifiedTestPayment(sessionId);
     const bookingId = await this.prisma.$transaction(async (tx) => {
+      const actor = operator ? await requireStaffOperator(tx, operator.actorUserId) : null;
       const checkout = await tx.paymongoCheckout.findUnique({ where: { sessionId } });
       if (!checkout) throw new ServiceUnavailableException('PayMongo checkout is not yet recorded');
       await this.lockBooking(tx, checkout.bookingId);
-      if (await tx.paymongoWebhookEvent.findUnique({ where: { eventId }, select: { eventId: true } })) return null;
+      if (eventId && await tx.paymongoWebhookEvent.findUnique({ where: { eventId }, select: { eventId: true } })) return null;
       const payment = await tx.payment.findUnique({ where: { provider_providerReference: {
         provider: 'paymongo:test', providerReference: sessionId,
       } }, include: { booking: true } });
@@ -109,9 +130,16 @@ export class PaymongoService {
       if (confirmed.currency !== 'PHP' || confirmed.amountCentavos !== payment.amount.times(100).toNumber() || !payment.amount.equals(payment.booking.finalQuotedPrice)) {
         throw new ConflictException('PayMongo paid amount does not match the booking quote');
       }
-      await tx.paymongoWebhookEvent.create({ data: { eventId, sessionId } });
+      if (payment.paymentStatus !== PaymentStatus.PENDING && payment.paymentStatus !== PaymentStatus.PAID) throw new ConflictException('PayMongo payment needs manual review');
+      if (eventId) await tx.paymongoWebhookEvent.create({ data: { eventId, sessionId } });
+      if (operator && actor) {
+        const prior = await tx.paymentAudit.findUnique({ where: { paymentId_action: { paymentId: payment.id, action: 'RECONCILED' } } });
+        if (!prior) await tx.paymentAudit.create({ data: {
+          paymentId: payment.id, actorSource: 'USER', actorUserId: operator.actorUserId, actorRole: actor.role,
+          action: 'RECONCILED', previousState: payment.paymentStatus, nextState: PaymentStatus.PAID, reason: operator.reason,
+        } });
+      }
       if (payment.paymentStatus === PaymentStatus.PAID) return null;
-      if (payment.paymentStatus !== PaymentStatus.PENDING) throw new ConflictException('PayMongo payment needs manual review');
       const assign = payment.booking.bookingStatus === BookingStatus.AWAITING_PAYMENT;
       await tx.payment.update({ where: { id: payment.id }, data: {
         paymentStatus: PaymentStatus.PAID, paidAt: new Date(),
@@ -130,7 +158,6 @@ export class PaymongoService {
       return checkout.bookingId;
     }, { timeout: 15_000 });
     if (bookingId) await this.assignments.process(bookingId);
-    return { received: true };
   }
 
   private configuredUrl(name: string): string {
