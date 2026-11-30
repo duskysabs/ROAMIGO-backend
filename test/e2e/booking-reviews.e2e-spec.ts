@@ -15,7 +15,7 @@ describe('Booking Review HTTP access and command validation', () => {
   let app: INestApplication;
   const id = '00000000-0000-4000-8000-000000000001';
   const getUser = vi.fn();
-  const reviews = { listPending: vi.fn(), findPending: vi.fn(), recordOutsourcedDetails: vi.fn(), rejectByStaff: vi.fn(), decide: vi.fn() };
+  const reviews = { listPending: vi.fn(), findPending: vi.fn(), recordOutsourcedDetails: vi.fn(), rejectByStaff: vi.fn(), decide: vi.fn(), manageClaim: vi.fn() };
   const offer = { expectedVersion: 0, customerTerms: 'Synthetic customer terms', vehicleModel: 'Synthetic van', plateNumber: 'TEST', vehicleProvider: 'Synthetic provider', driverName: 'Synthetic Driver', driverContact: 'Synthetic contact', agreedCost: 1000 };
   beforeAll(async () => {
     const module = await Test.createTestingModule({ controllers: [BookingsController, BookingReviewsController], providers: [
@@ -37,6 +37,7 @@ describe('Booking Review HTTP access and command validation', () => {
     await authorize(request(app.getHttpServer()).get(`/staff/booking-reviews/${id}`)).expect(status);
     await authorize(request(app.getHttpServer()).put(`/staff/booking-reviews/${id}/outsourced-details`)).send(offer).expect(status);
     await authorize(request(app.getHttpServer()).post(`/staff/booking-reviews/${id}/reject`)).send({ reason: 'Synthetic refusal' }).expect(status);
+    for (const action of ['claim', 'release', 'takeover']) await authorize(request(app.getHttpServer()).post(`/staff/booking-reviews/${id}/${action}`)).send({ expectedVersion: 0, reason: 'Synthetic handover' }).expect(status);
     for (const action of Object.values(reviews)) expect(action).not.toHaveBeenCalled();
   });
 
@@ -82,5 +83,25 @@ describe('Booking Review HTTP access and command validation', () => {
       await request(app.getHttpServer()).post(`/bookings/${id}/review-decision`).set('Authorization', 'Bearer synthetic').send(body).expect(400);
     }
     expect(reviews.decide).not.toHaveBeenCalled();
+  });
+
+  it('forwards verified claim actors and restricts takeover to Admin with a reason', async () => {
+    getUser.mockResolvedValue({ id, profile: { role: UserRole.STAFF } }); reviews.manageClaim.mockResolvedValue({ version: 1 });
+    await request(app.getHttpServer()).post(`/staff/booking-reviews/${id}/claim`).set('Authorization', 'Bearer synthetic').send({ expectedVersion: 0 }).expect(201);
+    expect(reviews.manageClaim).toHaveBeenCalledWith(id, id, 'claim', 0);
+    await request(app.getHttpServer()).post(`/staff/booking-reviews/${id}/takeover`).set('Authorization', 'Bearer synthetic').send({ expectedVersion: 1, reason: 'Unavailable handler' }).expect(403);
+    await request(app.getHttpServer()).post(`/staff/booking-reviews/${id}/release`).set('Authorization', 'Bearer synthetic').send({ expectedVersion: 1, reason: ' Shift change ' }).expect(201);
+    expect(reviews.manageClaim).toHaveBeenCalledWith(id, id, 'release', 1, 'Shift change');
+    getUser.mockResolvedValue({ id, profile: { role: UserRole.ADMIN } });
+    await request(app.getHttpServer()).post(`/staff/booking-reviews/${id}/takeover`).set('Authorization', 'Bearer synthetic').send({ expectedVersion: 1, reason: 'Unavailable handler' }).expect(201);
+    expect(reviews.manageClaim).toHaveBeenCalledWith(id, id, 'takeover', 1, 'Unavailable handler');
+  });
+
+  it('rejects claim actor injection, missing versions and blank handover reasons', async () => {
+    getUser.mockResolvedValue({ id, profile: { role: UserRole.ADMIN } });
+    for (const [action, body] of [['claim', {}], ['claim', { expectedVersion: 0, claimedByUserId: id }], ['release', { expectedVersion: 1, reason: ' ' }], ['takeover', { expectedVersion: -1, reason: 'Synthetic handover' }]] as const) {
+      await request(app.getHttpServer()).post(`/staff/booking-reviews/${id}/${action}`).set('Authorization', 'Bearer synthetic').send(body).expect(400);
+    }
+    expect(reviews.manageClaim).not.toHaveBeenCalled();
   });
 });

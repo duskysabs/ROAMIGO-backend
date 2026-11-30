@@ -204,3 +204,11 @@ missing-auth templates cover those routes. All package/pricing/category writes
 now record atomic audit snapshots; no public audit reader is provided. Existing
 successful request bodies remain compatible. Apply the reviewed audit migration
 before running the updated backend. No new Postman requests were executed here.
+
+
+## Booking Review handler extension (#86)
+
+Read Staff detail to capture reviewClaimVersion, then choose one deliberate claim,
+release or Admin-takeover request in the new handler folder. Writes require
+scenario=reviewClaims and runWrites=true on disposable data. Offer edits and
+rejection now require the current handler. No new Postman case was executed.

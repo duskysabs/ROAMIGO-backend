@@ -2,7 +2,7 @@
 
 Original inventory source: 98fee6570219a9788286a318baadd32895453fbe (dev), with later booking-channel, cancellation, master-data, and notification extensions listed below. Inventory is derived from controller classes, method decorators, guards and HTTP status overrides. All controllers are mounted by AppModule or its imported modules.
 
-80 unique method/path combinations, 183 requests, 71 per-endpoint missing-auth checks across the original table and extensions. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
+83 unique method/path combinations, 189 requests, 74 per-endpoint missing-auth checks across the original table and extensions. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
 
 | Method | Endpoint | Primary request folder | Access | Source |
 | --- | --- | --- | --- | --- |
@@ -124,3 +124,13 @@ These are authored templates, not runtime passes.
 
 The inbox reads and marks only the authenticated recipient's notifications.
 The authored collection totals above include these four routes and eight requests.
+
+
+## Review handler extension (#86)
+
+Three POST commands under /staff/booking-reviews/:bookingId: claim, release and
+takeover. The new handler folder adds three deliberate write scenarios and three
+missing-auth cases. Claim uses the current version; release/takeover require a
+reason and takeover is Admin-only. Read the detail first to capture claim version.
+Set scenario=reviewClaims and runWrites=true only on disposable fixtures. These
+new Postman cases are authored and not executed. The PayMongo draft is separate.

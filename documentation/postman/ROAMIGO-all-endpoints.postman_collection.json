@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "ac4475a4-eafd-54cc-a388-6ae59057bf73",
     "name": "ROAMIGO: Complete Backend API",
-    "description": "All 80 declared NestJS endpoints, including Notification Inbox. Import the matching blank environment. Start with reads and missing-auth checks; enable writes only for isolated test fixtures. Select one scenario at a time. See README and all-endpoints-coverage.md. API requests have not been executed.",
+    "description": "All 83 declared NestJS endpoints, including Notification Inbox. Import the matching blank environment. Start with reads and missing-auth checks; enable writes only for isolated test fixtures. Select one scenario at a time. See README and all-endpoints-coverage.md. API requests have not been executed.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -5031,6 +5031,15 @@
                   "}"
                 ]
               }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.collectionVariables.set('reviewClaimVersion', pm.response.json().reviewClaim?.version ?? 0);"
+                ]
+              }
             }
           ],
           "request": {
@@ -5983,6 +5992,15 @@
                   "  const reviewOffer = pm.response.json().outsourcedDetails;",
                   "  pm.collectionVariables.set('reviewExpectedVersion', reviewOffer ? reviewOffer.version : 0);",
                   "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.collectionVariables.set('reviewClaimVersion', pm.response.json().reviewClaim?.version ?? 0);"
                 ]
               }
             }
@@ -10926,6 +10944,285 @@
             "header": [],
             "url": "{{baseUrl}}/notifications/read-all",
             "description": "Notification inbox API. Requires an active profile unless this is a missing-auth check."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Booking Review handlers (#86)",
+      "description": "Run one chosen scenario at a time after reading the current Staff detail. Writes require scenario=reviewClaims and runWrites=true. Claim must precede offer edits or rejection.",
+      "item": [
+        {
+          "name": "POST review claim",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl') || !pm.environment.get('bookingId')) pm.execution.skipRequest();",
+                  "if (pm.environment.get('scenario') !== 'reviewClaims' || pm.environment.get('runWrites') !== 'true') pm.execution.skipRequest();",
+                  "if (!pm.environment.get('staffToken') || pm.collectionVariables.get('reviewClaimVersion') === undefined) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.expect(pm.response.code).to.eql(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/staff/booking-reviews/{{bookingId}}/claim",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\": {{reviewClaimVersion}}}"
+            },
+            "description": "Read the current Staff review first. Select this action deliberately on a disposable pending review; refresh the claim version before every change. No requests were executed."
+          }
+        },
+        {
+          "name": "Missing auth: POST review claim",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl') || !pm.environment.get('bookingId')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.expect(pm.response.code).to.eql(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/staff/booking-reviews/{{bookingId}}/claim",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "description": "Read the current Staff review first. Select this action deliberately on a disposable pending review; refresh the claim version before every change. No requests were executed."
+          }
+        },
+        {
+          "name": "POST review release",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl') || !pm.environment.get('bookingId')) pm.execution.skipRequest();",
+                  "if (pm.environment.get('scenario') !== 'reviewClaims' || pm.environment.get('runWrites') !== 'true') pm.execution.skipRequest();",
+                  "if (!pm.environment.get('staffToken') || pm.collectionVariables.get('reviewClaimVersion') === undefined) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.expect(pm.response.code).to.eql(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/staff/booking-reviews/{{bookingId}}/release",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\": {{reviewClaimVersion}}, \"reason\": \"Synthetic handover rehearsal\"}"
+            },
+            "description": "Read the current Staff review first. Select this action deliberately on a disposable pending review; refresh the claim version before every change. No requests were executed."
+          }
+        },
+        {
+          "name": "Missing auth: POST review release",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl') || !pm.environment.get('bookingId')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.expect(pm.response.code).to.eql(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/staff/booking-reviews/{{bookingId}}/release",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "description": "Read the current Staff review first. Select this action deliberately on a disposable pending review; refresh the claim version before every change. No requests were executed."
+          }
+        },
+        {
+          "name": "POST review takeover",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl') || !pm.environment.get('bookingId')) pm.execution.skipRequest();",
+                  "if (pm.environment.get('scenario') !== 'reviewClaims' || pm.environment.get('runWrites') !== 'true') pm.execution.skipRequest();",
+                  "if (!pm.environment.get('adminToken') || pm.collectionVariables.get('reviewClaimVersion') === undefined) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.expect(pm.response.code).to.eql(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/staff/booking-reviews/{{bookingId}}/takeover",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\": {{reviewClaimVersion}}, \"reason\": \"Synthetic handover rehearsal\"}"
+            },
+            "description": "Read the current Staff review first. Select this action deliberately on a disposable pending review; refresh the claim version before every change. No requests were executed."
+          }
+        },
+        {
+          "name": "Missing auth: POST review takeover",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl') || !pm.environment.get('bookingId')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Expected response\", () => pm.expect(pm.response.code).to.eql(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/staff/booking-reviews/{{bookingId}}/takeover",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            },
+            "description": "Read the current Staff review first. Select this action deliberately on a disposable pending review; refresh the claim version before every change. No requests were executed."
           }
         }
       ]

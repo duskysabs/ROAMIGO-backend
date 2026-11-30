@@ -11,6 +11,7 @@ describe('BookingReviewsService', () => {
   it('records outsourced details without creating an internal assignment', async () => {
     const details = { id: 'outsourced-details-id' };
     const tx = {
+    bookingReviewClaim: { findUnique: vi.fn().mockResolvedValue({ version: 1, claimedByUserId: 'staff-user-id' }), update: vi.fn() },
       bookingReviewEvent: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
       $queryRaw: vi.fn(),
       userProfile: { findUnique: vi.fn().mockResolvedValue(staffActor) },
@@ -62,6 +63,7 @@ describe('BookingReviewsService', () => {
 
   it('does not allow approval until outsourced details exist', async () => {
     const tx = {
+    bookingReviewClaim: { findUnique: vi.fn().mockResolvedValue({ version: 1, claimedByUserId: 'staff-user-id' }), update: vi.fn() },
       bookingReviewEvent: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
       $queryRaw: vi.fn(),
       userProfile: { findUnique: vi.fn().mockResolvedValue(customerActor) },
@@ -90,6 +92,7 @@ describe('BookingReviewsService', () => {
 
   it('moves an approved outsourced booking to awaiting payment', async () => {
     const tx = {
+    bookingReviewClaim: { findUnique: vi.fn().mockResolvedValue({ version: 1, claimedByUserId: 'staff-user-id' }), update: vi.fn() },
       bookingReviewEvent: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
       $queryRaw: vi.fn(),
       booking: {
@@ -137,6 +140,7 @@ describe('BookingReviewsService', () => {
 
   it('cancels a review when the customer rejects the outsourced details', async () => {
     const tx = {
+    bookingReviewClaim: { findUnique: vi.fn().mockResolvedValue({ version: 1, claimedByUserId: 'staff-user-id' }), update: vi.fn() },
       bookingReviewEvent: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
       $queryRaw: vi.fn(),
       booking: {
@@ -171,6 +175,7 @@ describe('BookingReviewsService', () => {
 
   it('allows staff to reject a review that cannot be fulfilled', async () => {
     const tx = {
+    bookingReviewClaim: { findUnique: vi.fn().mockResolvedValue({ version: 1, claimedByUserId: 'staff-user-id' }), update: vi.fn() },
       bookingReviewEvent: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
       $queryRaw: vi.fn(),
       userProfile: { findUnique: vi.fn().mockResolvedValue(staffActor) },
