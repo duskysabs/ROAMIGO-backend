@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -58,6 +59,8 @@ export class BookingReviewsService {
               driverContact: true,
               agreedCost: true,
               recordedAt: true,
+              version: true,
+              customerTerms: true,
             },
           },
         },
@@ -85,6 +88,7 @@ export class BookingReviewsService {
           stops: { orderBy: { sequenceNumber: 'asc' } },
           outsourcedDetails: true,
           transitions: { orderBy: { occurredAt: 'asc' } },
+          reviewEvents: { orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }], include: { actor: { select: { firstName: true, lastName: true } } } },
         },
       });
       if (!booking) throw new NotFoundException('Booking review not found');
@@ -101,7 +105,7 @@ export class BookingReviewsService {
       const actor = await requireStaffOperator(tx, actorUserId);
       const staff = actor.staff;
       if (!staff) throw new ForbiddenException('A staff profile is required to record outsourced resources');
-      if ([dto.vehicleModel, dto.plateNumber, dto.vehicleProvider, dto.driverName, dto.driverContact].some(value => !value.trim())) {
+      if ([dto.vehicleModel, dto.plateNumber, dto.vehicleProvider, dto.driverName, dto.driverContact, dto.customerTerms].some(value => !value.trim())) {
         throw new BadRequestException('Outsourced vehicle, provider and Driver details must not be blank');
       }
       await this.lockReview(tx, bookingId);
@@ -111,6 +115,7 @@ export class BookingReviewsService {
           id: true,
           customerUserId: true,
           vehicleTypeId: true,
+          finalQuotedPrice: true,
           bookingStatus: true,
         },
       });
@@ -119,10 +124,17 @@ export class BookingReviewsService {
         throw new BadRequestException('Booking is not awaiting staff review');
       }
 
+      const previous = await tx.outsourcedDetails.findUnique({ where: { bookingId } });
+      if (!Number.isSafeInteger(dto.expectedVersion) || dto.expectedVersion !== (previous?.version ?? 0)) {
+        throw new ConflictException({ code: 'STALE_REVIEW_OFFER', message: 'The offer changed. Reload the review before saving.' });
+      }
+      const version = (previous?.version ?? 0) + 1;
+      const customerTerms = dto.customerTerms.trim();
       const recordedAt = new Date();
       const details = await tx.outsourcedDetails.upsert({
         where: { bookingId },
         create: {
+          version, customerTerms,
           bookingId,
           vehicleTypeId: booking.vehicleTypeId,
           vehicleModel: dto.vehicleModel.trim(),
@@ -135,6 +147,7 @@ export class BookingReviewsService {
           recordedAt,
         },
         update: {
+          version, customerTerms,
           vehicleTypeId: booking.vehicleTypeId,
           vehicleModel: dto.vehicleModel.trim(),
           plateNumber: dto.plateNumber.trim().toUpperCase(),
@@ -147,6 +160,15 @@ export class BookingReviewsService {
         },
       });
 
+      await tx.bookingReviewEvent.create({ data: {
+        bookingId, actorUserId, action: 'OFFER_RECORDED', offerVersion: version,
+        snapshot: {
+          vehicleModel: dto.vehicleModel.trim(), plateNumber: dto.plateNumber.trim().toUpperCase(),
+          vehicleProvider: dto.vehicleProvider.trim(), driverName: dto.driverName.trim(), driverContact: dto.driverContact.trim(),
+          agreedCost: dto.agreedCost.toFixed(2), customerQuotedPrice: booking.finalQuotedPrice.toString(),
+          customerTerms, recordedAt: recordedAt.toISOString(),
+        },
+      } });
       await tx.notification.create({
         data: {
           recipientUserId: booking.customerUserId,
@@ -194,6 +216,7 @@ export class BookingReviewsService {
           reason: reason.trim(),
         },
       });
+      await tx.bookingReviewEvent.create({ data: { bookingId, actorUserId, action: 'STAFF_REJECTED', nextState: BookingStatus.REJECTED } });
       await tx.notification.create({
         data: {
           recipientUserId: booking.customerUserId,
@@ -221,10 +244,21 @@ export class BookingReviewsService {
         select: {
           id: true,
           bookingStatus: true,
-          outsourcedDetails: { select: { id: true } },
+          finalQuotedPrice: true,
+          outsourcedDetails: { select: { id: true, version: true } },
         },
       });
       if (!booking) throw new NotFoundException('Booking review not found');
+      const priorDecision = await tx.bookingReviewEvent.findFirst({ where: {
+        bookingId, actorUserId: customerUserId, action: { in: ['CUSTOMER_APPROVED', 'CUSTOMER_REJECTED'] },
+      } });
+      const action = dto.decision === BookingReviewDecision.APPROVE ? 'CUSTOMER_APPROVED' : 'CUSTOMER_REJECTED';
+      if (priorDecision) {
+        if (priorDecision.action !== action || (priorDecision.offerVersion ?? undefined) !== dto.offerVersion) {
+          throw new ConflictException('This review already has a different recorded decision');
+        }
+        return { bookingId, bookingStatus: priorDecision.nextState };
+      }
       if (booking.bookingStatus !== BookingStatus.BOOKING_REVIEW) {
         throw withBookingAttemptStates(new BadRequestException('Booking review was already resolved'), booking.bookingStatus,
           dto.decision === BookingReviewDecision.APPROVE ? BookingStatus.AWAITING_PAYMENT : BookingStatus.CANCELLED);
@@ -236,6 +270,9 @@ export class BookingReviewsService {
         throw new BadRequestException(
           'Outsourced vehicle and driver details have not been submitted',
         );
+      }
+      if (dto.offerVersion !== (booking.outsourcedDetails?.version ?? undefined)) {
+        throw new ConflictException({ code: 'STALE_REVIEW_OFFER', message: 'The offer changed. Reload and review the latest offer before deciding.' });
       }
 
       const nextState =
@@ -251,6 +288,10 @@ export class BookingReviewsService {
         throw new BadRequestException('Booking review was already resolved');
       }
 
+      await tx.bookingReviewEvent.create({ data: {
+        bookingId, actorUserId: customerUserId, action, offerVersion: dto.offerVersion ?? null, nextState,
+        snapshot: { customerQuotedPrice: booking.finalQuotedPrice.toString() },
+      } });
       await tx.bookingTransition.create({
         data: {
           bookingId,

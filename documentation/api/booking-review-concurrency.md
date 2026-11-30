@@ -28,16 +28,17 @@ The HTTP paths and successful response shapes are unchanged:
 
 Staff notifications exclude Driver-linked and inactive Staff recipients. No
 internal assignment, reservation, payment, resource hold or submission timestamp
-change is introduced by this slice. Frontend request bodies need no change.
+change is introduced by this initial slice. The subsequent
+[versioned consent slice](./booking-review-consent.md) changes request bodies
+and adds offer snapshots and replayable Customer decisions.
 
 ## Remaining scope
 
-A row lock is not a persistent queue claim or offer revision token. Two Staff
-offer edits can still execute sequentially while the booking remains in review.
-This slice does not prove that Customer consent refers to the version displayed
-before a competing edit. Versioned offer/terms/consent history, close outcomes,
-explicit withdrawal, expiry and durable queue ownership remain to be designed
-and verified under #18. No expiry duration or commercial policy is invented.
+A row lock is not a persistent queue claim. The subsequent consent slice adds
+offer revision comparison, terms/history and explicit Customer withdrawal.
+Its execution and migration verification remain pending. Richer close outcomes,
+expiry and durable queue ownership remain open under #18. No expiry duration or
+commercial policy is invented.
 
 ## Verification
 

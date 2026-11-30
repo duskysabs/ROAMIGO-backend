@@ -11,17 +11,18 @@ describe('BookingReviewsService', () => {
   it('records outsourced details without creating an internal assignment', async () => {
     const details = { id: 'outsourced-details-id' };
     const tx = {
+      bookingReviewEvent: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
       $queryRaw: vi.fn(),
       userProfile: { findUnique: vi.fn().mockResolvedValue(staffActor) },
       booking: {
         findUnique: vi.fn().mockResolvedValue({
           id: 'booking-id',
           customerUserId: 'customer-id',
-          vehicleTypeId: 'vehicle-type-id',
+          vehicleTypeId: 'vehicle-type-id', finalQuotedPrice: '1200.00',
           bookingStatus: BookingStatus.BOOKING_REVIEW,
         }),
       },
-      outsourcedDetails: { upsert: vi.fn().mockResolvedValue(details) },
+      outsourcedDetails: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn().mockResolvedValue(details) },
       notification: { create: vi.fn() },
     };
     const prisma = {
@@ -33,7 +34,7 @@ describe('BookingReviewsService', () => {
 
     await expect(
       service.recordOutsourcedDetails('staff-user-id', 'booking-id', {
-        vehicleModel: ' Toyota Hiace ',
+        expectedVersion: 0, customerTerms: 'Synthetic customer terms', vehicleModel: ' Toyota Hiace ',
         plateNumber: 'abc 1234',
         vehicleProvider: 'Partner Transport',
         driverName: 'Juan Dela Cruz',
@@ -61,11 +62,13 @@ describe('BookingReviewsService', () => {
 
   it('does not allow approval until outsourced details exist', async () => {
     const tx = {
+      bookingReviewEvent: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
       $queryRaw: vi.fn(),
       userProfile: { findUnique: vi.fn().mockResolvedValue(customerActor) },
       booking: {
         findFirst: vi.fn().mockResolvedValue({
           id: 'booking-id',
+          finalQuotedPrice: '1200.00',
           bookingStatus: BookingStatus.BOOKING_REVIEW,
           outsourcedDetails: null,
         }),
@@ -80,19 +83,21 @@ describe('BookingReviewsService', () => {
 
     await expect(
       service.decide('customer-id', 'booking-id', {
-        decision: BookingReviewDecision.APPROVE,
+        offerVersion: 1, decision: BookingReviewDecision.APPROVE,
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('moves an approved outsourced booking to awaiting payment', async () => {
     const tx = {
+      bookingReviewEvent: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
       $queryRaw: vi.fn(),
       booking: {
         findFirst: vi.fn().mockResolvedValue({
           id: 'booking-id',
+          finalQuotedPrice: '1200.00',
           bookingStatus: BookingStatus.BOOKING_REVIEW,
-          outsourcedDetails: { id: 'outsourced-details-id' },
+          outsourcedDetails: { id: 'outsourced-details-id', version: 1 },
         }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
@@ -109,7 +114,7 @@ describe('BookingReviewsService', () => {
 
     await expect(
       service.decide('customer-id', 'booking-id', {
-        decision: BookingReviewDecision.APPROVE,
+        offerVersion: 1, decision: BookingReviewDecision.APPROVE,
       }),
     ).resolves.toEqual({
       bookingId: 'booking-id',
@@ -132,12 +137,14 @@ describe('BookingReviewsService', () => {
 
   it('cancels a review when the customer rejects the outsourced details', async () => {
     const tx = {
+      bookingReviewEvent: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
       $queryRaw: vi.fn(),
       booking: {
         findFirst: vi.fn().mockResolvedValue({
           id: 'booking-id',
+          finalQuotedPrice: '1200.00',
           bookingStatus: BookingStatus.BOOKING_REVIEW,
-          outsourcedDetails: { id: 'outsourced-details-id' },
+          outsourcedDetails: { id: 'outsourced-details-id', version: 1 },
         }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       },
@@ -154,7 +161,7 @@ describe('BookingReviewsService', () => {
 
     await expect(
       service.decide('customer-id', 'booking-id', {
-        decision: BookingReviewDecision.REJECT,
+        offerVersion: 1, decision: BookingReviewDecision.REJECT,
       }),
     ).resolves.toEqual({
       bookingId: 'booking-id',
@@ -164,6 +171,7 @@ describe('BookingReviewsService', () => {
 
   it('allows staff to reject a review that cannot be fulfilled', async () => {
     const tx = {
+      bookingReviewEvent: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
       $queryRaw: vi.fn(),
       userProfile: { findUnique: vi.fn().mockResolvedValue(staffActor) },
       booking: {
