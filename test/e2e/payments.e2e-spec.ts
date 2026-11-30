@@ -15,7 +15,7 @@ describe('Manual payment HTTP boundaries', () => {
   const id = '00000000-0000-4000-8000-000000000001';
   const getUser = vi.fn();
   const payments = { record: vi.fn(), review: vi.fn(), listMine: vi.fn(), pending: vi.fn() };
-  const paymongo = { createCheckout: vi.fn(), acceptWebhook: vi.fn() };
+  const paymongo = { createCheckout: vi.fn(), acceptWebhook: vi.fn(), reconcile: vi.fn() };
   const assignments = { retry: vi.fn(), pending: vi.fn() };
 
   beforeAll(async () => {
@@ -89,5 +89,33 @@ describe('Manual payment HTTP boundaries', () => {
     getUser.mockRejectedValue(new UnauthorizedException());
     await request(app.getHttpServer()).post(`/staff/assignment-requests/${id}/retry`).expect(401);
     expect(assignments.retry).not.toHaveBeenCalled();
+  });
+
+  it('denies anonymous, Customer and Driver reconciliation requests', async () => {
+    const endpoint = `/staff/bookings/${id}/payments/paymongo/reconcile`;
+    getUser.mockRejectedValueOnce(new UnauthorizedException());
+    await request(app.getHttpServer()).post(endpoint).send({ reason: 'Missing callback' }).expect(401);
+    for (const role of [UserRole.CUSTOMER, UserRole.DRIVER]) {
+      getUser.mockResolvedValue({ id, profile: { role } });
+      await request(app.getHttpServer()).post(endpoint).set('Authorization', 'Bearer token').send({ reason: 'Missing callback' }).expect(403);
+    }
+    expect(paymongo.reconcile).not.toHaveBeenCalled();
+  });
+
+  it.each([UserRole.ADMIN, UserRole.STAFF])('forwards verified %s identity and bounded reconciliation reason', async role => {
+    getUser.mockResolvedValue({ id, profile: { role } });
+    paymongo.reconcile.mockResolvedValue({ reconciled: true });
+    await request(app.getHttpServer()).post(`/staff/bookings/${id}/payments/paymongo/reconcile`).set('Authorization', 'Bearer token').send({ reason: ' Missing callback ' }).expect(201);
+    expect(paymongo.reconcile).toHaveBeenCalledWith(id, id, 'Missing callback');
+  });
+
+  it('rejects reconciliation overrides and invalid identifiers or reasons', async () => {
+    getUser.mockResolvedValue({ id, profile: { role: UserRole.ADMIN } });
+    const endpoint = `/staff/bookings/${id}/payments/paymongo/reconcile`;
+    for (const body of [{ reason: '  ' }, { reason: 'x'.repeat(501) }, { reason: 'Missing callback', amount: '1.00' }, { reason: 'Missing callback', sessionId: 'cs_injected' }, { reason: 'Missing callback', actorUserId: id }]) {
+      await request(app.getHttpServer()).post(endpoint).set('Authorization', 'Bearer token').send(body).expect(400);
+    }
+    await request(app.getHttpServer()).post('/staff/bookings/invalid/payments/paymongo/reconcile').set('Authorization', 'Bearer token').send({ reason: 'Missing callback' }).expect(400);
+    expect(paymongo.reconcile).not.toHaveBeenCalled();
   });
 });

@@ -219,13 +219,27 @@ describe('Manual payments and allocation on isolated Postgres', () => {
       const payload = Buffer.from(JSON.stringify({ data: { id: eventId, attributes: { type: 'checkout_session.payment.paid', livemode: false, data: { id: sessionId } } } }));
       const timestamp = Math.floor(Date.now() / 1000);
       const signature = 't=' + timestamp + ',te=' + createHmac('sha256', webhookSecret).update(timestamp + '.').update(payload).digest('hex') + ',li=';
-      await Promise.all([paymongo.acceptWebhook(signature, payload), paymongo.acceptWebhook(signature, payload)]);
+      const failingReconciliation = new PaymongoService({ $transaction: (work: (tx: Prisma.TransactionClient) => Promise<unknown>) => prisma.$transaction(tx => work(new Proxy(tx, { get(target, key) {
+        if (key === 'paymentAudit') return { findUnique: target.paymentAudit.findUnique.bind(target.paymentAudit), create: async () => { throw new Error('Synthetic reconciliation audit failure'); } };
+        return Reflect.get(target, key);
+      } }))) } as never, allocation as never);
+      await expect(failingReconciliation.reconcile(actorUserId, trip.id, 'Synthetic rollback check')).rejects.toThrow('Synthetic reconciliation audit failure');
+      expect(await prisma.payment.count({ where: { bookingId: trip.id, paymentStatus: PaymentStatus.PENDING } })).toBe(1);
+      expect(await prisma.assignmentRequest.count({ where: { bookingId: trip.id } })).toBe(0);
+      expect(await prisma.paymentAudit.count({ where: { payment: { bookingId: trip.id }, action: 'RECONCILED' } })).toBe(0);
+      await paymongo.reconcile(actorUserId, trip.id, 'Synthetic missed callback recovery');
+      expect(await prisma.paymongoWebhookEvent.count({ where: { sessionId } })).toBe(0);
+      await Promise.all([paymongo.acceptWebhook(signature, payload), paymongo.reconcile(actorUserId, trip.id, 'Concurrent recovery retry')]);
       expect((await prisma.booking.findUniqueOrThrow({ where: { id: trip.id } })).bookingStatus).toBe(BookingStatus.PAID_AWAITING_ASSIGNMENT);
       expect(await prisma.payment.count({ where: { bookingId: trip.id, paymentStatus: PaymentStatus.PAID } })).toBe(1);
       expect(await prisma.assignmentRequest.count({ where: { bookingId: trip.id } })).toBe(1);
       expect(await prisma.paymongoWebhookEvent.count({ where: { eventId } })).toBe(1);
       const audit = await prisma.paymentAudit.findFirstOrThrow({ where: { payment: { bookingId: trip.id }, action: 'DECIDED' } });
       expect(audit).toMatchObject({ actorSource: 'SYSTEM', actorUserId: null, actorRole: null });
+      const reconciled = await prisma.paymentAudit.findFirstOrThrow({ where: { payment: { bookingId: trip.id }, action: 'RECONCILED' } });
+      expect(reconciled).toMatchObject({ actorSource: 'USER', actorUserId, reason: 'Synthetic missed callback recovery' });
+      expect(await prisma.paymentAudit.count({ where: { payment: { bookingId: trip.id }, action: 'RECONCILED' } })).toBe(1);
+      await expect(prisma.paymentAudit.delete({ where: { id: reconciled.id } })).rejects.toThrow();
       await expect(prisma.paymongoWebhookEvent.delete({ where: { eventId } })).rejects.toThrow();
       expect(allocation.process).toHaveBeenCalledTimes(1);
     } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }

@@ -16,7 +16,7 @@ leave login credentials blank; the identity requests capture the user IDs.
 Never commit populated environments or tokens. These exports contain no secrets
 and do not import the backend `.env` file.
 
-The suite contains 85 current endpoints, 192 request templates and 75 individual
+The suite contains 86 current endpoints, 194 request templates and 76 individual
 missing-auth checks. [The coverage inventory](all-endpoints-coverage.md) maps each
 endpoint to its controller and request folder. Assertions check exact HTTP codes,
 response shapes, ownership, payment states and Driver transitions. This is
@@ -219,3 +219,12 @@ Read Staff detail to capture reviewClaimVersion, then choose one deliberate clai
 release or Admin-takeover request in the new handler folder. Writes require
 scenario=reviewClaims and runWrites=true on disposable data. Offer edits and
 rejection now require the current handler. No new Postman case was executed.
+
+
+## PayMongo reconciliation extension (#90)
+
+POST /staff/bookings/:bookingId/payments/paymongo/reconcile adds one support
+scenario and one missing-auth case. The support scenario requires
+scenario=paymongoReconcile, runWrites=true, runProviderCalls=true and staffToken.
+Use a stored paid test checkout on a disposable fixture. These requests are
+authored and not executed. See ../api/paymongo-reconciliation.md.
