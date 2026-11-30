@@ -1,0 +1,73 @@
+# Release readiness
+
+Reviewed November 30, 2026 against backend `dev` f32d6cf and frontend
+`development` 1840568. Working requirements baseline: Capstone Documentation
+(3).pdf and [requirement matrix](../testing/capstone-release-matrix.md).
+
+The goal is a deployed, capstone-aligned system. A restricted hosted sandbox is
+an intermediate milestone, not operational acceptance or full capstone completion.
+Historical assessments describe their original baseline; this file owns the
+current delivery order and release gates.
+
+## Verified delivery
+
+| Area | Delivered evidence | Remaining boundary |
+| --- | --- | --- |
+| Customer and operator bookings | Trusted online and face-to-face API paths, quote ownership and server pricing | Hosted complete journeys and service-area policy validation |
+| Review coordination | Backend #84/#85/#87 and frontend #28/#31: serialized commands, versioned consent, claims and Admin recovery; browser and database verification | Original request/failure history and explicit close/expiry outcomes under #18 |
+| Payments | Backend #67 and frontend #32: actual test-card checkout, signed webhook, truthful return and duplicate-safe allocation; manual full-payment path also exists | Provider reconciliation, expiry/cancellation, deadlines, balance policy and paid aftercare |
+| Admin pricing | Backend #78 and frontend #23: confirmed atomic switch, active/history tables, browser switch/restoration and immutable audit | Deterministic fallback is not RFR acceptance |
+| Driver execution | Owned backend trip APIs, dispatch/recovery and completion holds | Dedicated Driver interface and end-to-end operational acceptance |
+| Fleet and Accounting | Core live APIs and selected connected operational queues | Some frontend sections still use fixtures; maintenance and turnaround release remain |
+
+Combined verification before payment merge: 466 backend unit tests, 112 HTTP
+tests, lint/build; a fresh local PostgreSQL database applied 15 migrations and
+passed 27 tests. Frontend: 42 tests, lint/build and quality CI passed. Actual
+sandbox checkout recorded one PHP 1,200.00 payment, event, SYSTEM paid audit,
+assignment request and assignment. Signed replay produced no duplicate effects.
+The temporary webhook was disabled and its restricted tunnel stopped.
+
+These are local and sandbox results. No hosted application migration, live
+payment activation, backup restore or production load acceptance is established.
+
+## Ordered work and gates
+
+1. Reconcile issues and requirement evidence. Close only scoped completed issues;
+   keep parents #16/#18/#20/#21 open until their remaining criteria are satisfied.
+2. Complete payment recovery under #16. Reconcile known provider sessions without
+   trusting client amounts or redirects; safely handle uncertain results,
+   cancellation/expiry races, late payment and duplicate processing. Preserve
+   evidence and require authorized operators for support commands.
+3. Implement the Driver interface on existing owned APIs. Verify assignment
+   viewing, acknowledge/decline, navigation and trip progression with role and
+   record isolation. Do not add GPS or self-drive scope.
+4. Complete assignment recovery and turnaround (#17/#25/#28), with approved
+   release rules and a full trip-to-readiness rehearsal.
+5. Resolve required preview screens. Connect them to actual data or explicitly
+   exclude and label them in the restricted sandbox release. Fabricated reports
+   and fixture totals must not be presented as operational records.
+6. Complete [deployment preparation](overview.md), including migration rehearsal,
+   protected configuration, permanent sandbox webhook, health/readiness checks,
+   logs, scheduled workers, backups/restore and rollback procedure.
+7. Verify the hosted candidate across roles, normal and failure journeys,
+   responsive/accessibility behavior, persistence and notification ownership.
+   Record versions, results, limitations and acceptance decisions under #20.
+
+For full capstone acceptance, also deliver approved RFR training/evaluation and
+integration (#15), required paid aftercare (#19), maintenance (#64), notifications
+(#29), reports/support (#30), mid-trip changes (#27) and remaining High criteria.
+Medium criteria need implementation or explicitly accepted controlled workarounds.
+Partner API #32 is not a reason to invent a public integration or widen release.
+Resolve outsourced-account issue #66 against the capstone exclusion before work.
+
+## Policy and external dependencies
+
+- The capstone specifies a configurable pre-trip full-payment deadline, not a
+  numeric duration. Keep configuration explicit; do not reuse the Driver response
+  window or PayMongo idempotency retention as a booking payment deadline.
+- Cancellation penalties, partial/balance handling, turnaround release rules,
+  model dataset/bounds/evaluation and maintenance timing need source-backed policy.
+- Planet J is based in Cebu. This does not by itself define an enforceable
+  geographic polygon or all permitted destinations.
+- PayMongo sandbox success does not authorize live merchant activation. Keep the
+  frontend flag disabled until the target environment is configured and verified.

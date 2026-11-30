@@ -1,5 +1,22 @@
 # Capstone release traceability
 
+## November 30 delivery update
+
+Current release planning and verification are recorded in
+[release readiness](../deployment/release-readiness.md). The domain-level matrix
+below retains its November 29 baseline and is not a row-by-row acceptance record.
+Face-to-face booking, review concurrency/versioned consent/claims, and actual
+PayMongo sandbox checkout have since been delivered and verified. References to
+these as wholly missing are superseded by the named PRs and evidence in that
+release record. Driver UI, RFR and the remaining operational requirements are
+not complete. Full capstone acceptance remains the main goal.
+
+Combined checks passed 466 backend unit, 112 HTTP and 27 PostgreSQL tests with
+15 fresh local migrations, plus 42 frontend tests and both lint/build checks.
+No hosted deployment or live-payment acceptance is claimed.
+
+## Original matrix baseline
+
 Reviewed: November 29, 2026. Working source: user-supplied ROAMIGO Capstone
 Documentation (3).pdf, 164 pages. SHA256:
 eaa091e13338e59747e467ab13975aa3f57cba39880deb9f55b5bbae85a1875c.
