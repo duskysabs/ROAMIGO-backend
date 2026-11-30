@@ -1,10 +1,10 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
-import { AccountStatus, BookingSalesChannel, BookingStatus, PaymentChannel, PaymentMethod, PaymentStatus, UserRole } from '../generated/prisma/enums.js';
+import { AccountStatus, AssignmentStatus, BookingSalesChannel, BookingStatus, PaymentChannel, PaymentMethod, PaymentStatus, UserRole } from '../generated/prisma/enums.js';
 import { assertBookingTransition } from '../bookings/booking-transition.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AssignmentsService } from '../assignments/assignments.service.js';
-import { createTestCheckout, getVerifiedTestPayment, PaymongoRejectedRequest, testSecretKey } from './paymongo-client.js';
+import { createTestCheckout, expireVerifiedTestCheckout, getVerifiedTestPayment, PaymongoRejectedRequest, testSecretKey } from './paymongo-client.js';
 import { validTestSignature } from './paymongo-signature.js';
 import { requireStaffOperator } from '../common/staff-operator.js';
 
@@ -33,6 +33,8 @@ export class PaymongoService {
       if (booking.bookingStatus !== BookingStatus.AWAITING_PAYMENT) throw new ConflictException('Booking is not awaiting payment');
       const existing = await tx.paymongoCheckout.findUnique({ where: { bookingId } });
       if (existing?.sessionId && existing.checkoutUrl) {
+        const expired = await tx.payment.findFirst({ where: { bookingId, provider: 'paymongo:test', providerReference: existing.sessionId, paymentStatus: PaymentStatus.EXPIRED }, select: { id: true } });
+        if (expired) throw new ConflictException('This checkout was closed; contact support rather than reopening its URL');
         return { existing: { sessionId: existing.sessionId, checkoutUrl: existing.checkoutUrl }, booking: null };
       }
       if (existing) throw new ConflictException('PayMongo checkout is being prepared; contact support if this persists');
@@ -112,6 +114,40 @@ export class PaymongoService {
     });
     await this.settleVerifiedPayment(checkout.sessionId!, undefined, { actorUserId, reason: reason.trim() });
     return { reconciled: true };
+  }
+
+  async expireCheckout(actorUserId: string, bookingId: string, reason: string) {
+    if (typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 500) throw new BadRequestException('An expiry reason of 3 to 500 characters is required');
+    const prepare = async (tx: Prisma.TransactionClient) => {
+      const actor = await requireStaffOperator(tx, actorUserId);
+      await this.lockBooking(tx, bookingId);
+      const checkout = await tx.paymongoCheckout.findUnique({ where: { bookingId } });
+      if (!checkout?.sessionId) throw new ConflictException('No recorded checkout session is available; manual provider investigation is required');
+      const payment = await tx.payment.findUnique({ where: { provider_providerReference: { provider: 'paymongo:test', providerReference: checkout.sessionId } }, include: { booking: true } });
+      if (!payment || payment.bookingId !== bookingId || payment.paymentChannel !== PaymentChannel.ONLINE || payment.booking.salesChannel !== BookingSalesChannel.ONLINE || payment.paidAt || (payment.paymentStatus !== PaymentStatus.PENDING && payment.paymentStatus !== PaymentStatus.EXPIRED)) {
+        throw new ConflictException('Payment is not eligible for unpaid checkout expiry');
+      }
+      if (payment.booking.bookingStatus !== BookingStatus.AWAITING_PAYMENT) throw new ConflictException('Booking is no longer awaiting payment');
+      if (await tx.assignmentRequest.findUnique({ where: { bookingId } }) || await tx.bookingAssignment.findFirst({ where: { bookingId, assignmentStatus: AssignmentStatus.ASSIGNED }, select: { id: true } }) || await tx.payment.findFirst({ where: { bookingId, OR: [{ paymentStatus: { in: [PaymentStatus.PAID, PaymentStatus.CONFIRMED, PaymentStatus.REFUNDED] } }, { paidAt: { not: null } }] }, select: { id: true } })) {
+        throw new ConflictException('Payment or allocation requires separate review');
+      }
+      return { actor, checkout, payment };
+    };
+    const initial = await this.prisma.$transaction(prepare, { timeout: 15_000 });
+    await expireVerifiedTestCheckout(initial.checkout.sessionId!);
+    await this.prisma.$transaction(async tx => {
+      const { actor, checkout, payment } = await prepare(tx);
+      if (checkout.sessionId !== initial.checkout.sessionId) throw new ConflictException('Checkout changed during provider verification');
+      if (payment.paymentStatus === PaymentStatus.EXPIRED) {
+        const receipt = await tx.paymentAudit.findUnique({ where: { paymentId_action: { paymentId: payment.id, action: 'CHECKOUT_EXPIRED' } } });
+        if (!receipt) throw new ConflictException('Checkout expiry evidence needs review');
+        return;
+      }
+      await tx.payment.update({ where: { id: payment.id }, data: { paymentStatus: PaymentStatus.EXPIRED, audits: { create: {
+        actorSource: 'USER', actorUserId, actorRole: actor.role, action: 'CHECKOUT_EXPIRED', previousState: PaymentStatus.PENDING, nextState: PaymentStatus.EXPIRED, reason: reason.trim(),
+      } } } });
+    }, { timeout: 15_000 });
+    return { expired: true, bookingCancelled: false };
   }
 
   private async settleVerifiedPayment(sessionId: string, eventId?: string, operator?: { actorUserId: string; reason: string }) {

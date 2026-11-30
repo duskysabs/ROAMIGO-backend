@@ -2,7 +2,7 @@
 
 Original inventory source: 98fee6570219a9788286a318baadd32895453fbe (dev), with later booking-channel, cancellation, master-data, and notification extensions listed below. Inventory is derived from controller classes, method decorators, guards and HTTP status overrides. All controllers are mounted by AppModule or its imported modules.
 
-86 unique method/path combinations, 194 requests, 76 per-endpoint missing-auth checks across the original table and extensions. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
+87 unique method/path combinations, 196 requests, 77 per-endpoint missing-auth checks across the original table and extensions. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
 
 | Method | Endpoint | Primary request folder | Access | Source |
 | --- | --- | --- | --- | --- |
@@ -151,3 +151,12 @@ scenario and one missing-auth case. The support scenario requires
 scenario=paymongoReconcile, runWrites=true, runProviderCalls=true and staffToken.
 Use a stored paid test checkout on a disposable fixture. These requests are
 authored and not executed. See ../api/paymongo-reconciliation.md.
+
+
+## PayMongo expiry extension (#92)
+
+POST /staff/bookings/:bookingId/payments/paymongo/expire adds one support
+scenario and one missing-auth case. The support scenario requires
+scenario=paymongoExpire, runWrites=true, runProviderCalls=true and staffToken.
+Use a stored unpaid test checkout on a disposable fixture. These requests are
+authored and not executed. See ../api/paymongo-expiry.md.

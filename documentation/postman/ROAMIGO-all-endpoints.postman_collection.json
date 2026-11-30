@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "ac4475a4-eafd-54cc-a388-6ae59057bf73",
     "name": "ROAMIGO: Complete Backend API",
-    "description": "All 86 declared NestJS endpoints, including PayMongo test checkout and webhook. Import the matching blank environment. Start with reads and missing-auth checks; enable writes only for isolated test fixtures. Select one scenario at a time. See README and all-endpoints-coverage.md. API requests have not been executed.",
+    "description": "All 87 declared NestJS endpoints, including PayMongo test checkout and webhook. Import the matching blank environment. Start with reads and missing-auth checks; enable writes only for isolated test fixtures. Select one scenario at a time. See README and all-endpoints-coverage.md. API requests have not been executed.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -11438,6 +11438,101 @@
               "raw": "{\"reason\":\"Synthetic missed callback investigation\"}"
             },
             "description": "Requires a stored paid test checkout. This performs provider reads and may settle payment; use only disposable synthetic fixtures. No request was executed."
+          }
+        }
+      ]
+    },
+    {
+      "name": "PayMongo expiry (#92)",
+      "item": [
+        {
+          "name": "POST expire unpaid PayMongo checkout",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl') || !pm.environment.get('bookingId')) pm.execution.skipRequest();",
+                  "if (pm.environment.get('scenario') !== 'paymongoExpire' || pm.environment.get('runWrites') !== 'true' || pm.environment.get('runProviderCalls') !== 'true' || !pm.environment.get('staffToken')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected response', () => pm.expect(pm.response.code).to.eql(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/staff/bookings/{{bookingId}}/payments/paymongo/expire",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Synthetic unpaid checkout closure\"}"
+            },
+            "description": "Requires a stored unpaid test checkout. This closes the provider checkout and records expiry; use only disposable synthetic fixtures. No request was executed."
+          }
+        },
+        {
+          "name": "Missing auth: POST expire unpaid PayMongo checkout",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl') || !pm.environment.get('bookingId')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected response', () => pm.expect(pm.response.code).to.eql(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/staff/bookings/{{bookingId}}/payments/paymongo/expire",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\":\"Synthetic unpaid checkout closure\"}"
+            },
+            "description": "Requires a stored unpaid test checkout. This closes the provider checkout and records expiry; use only disposable synthetic fixtures. No request was executed."
           }
         }
       ]

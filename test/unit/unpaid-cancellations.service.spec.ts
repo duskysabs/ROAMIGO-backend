@@ -48,6 +48,14 @@ describe('Owned unpaid booking cancellation', () => {
     expect(tx.bookingCancellation.create).not.toHaveBeenCalled();
     expect(tx.booking.update).not.toHaveBeenCalled();
   });
+
+  it('permits owned cancellation only after recorded expiry of the matching checkout', async () => {
+    const { service, tx } = setup();
+    tx.paymongoCheckout.findUnique.mockResolvedValue({ bookingId: 'booking', sessionId: 'cs_123' } as never);
+    tx.payment.findFirst.mockResolvedValueOnce({ id: 'expired-payment' } as never);
+    await expect(service.cancel('customer', 'booking', { reason: 'Cancel after support expiry' })).resolves.toMatchObject({ bookingStatus: BookingStatus.CANCELLED });
+    expect(tx.payment.findFirst).toHaveBeenNthCalledWith(1, { where: expect.objectContaining({ providerReference: 'cs_123', paymentStatus: 'EXPIRED', audits: { some: { action: 'CHECKOUT_EXPIRED', nextState: 'EXPIRED' } } }), select: { id: true } });
+  });
   it('hides another customer booking and makes no writes', async () => {
     const { service, tx } = setup();
     tx.booking.findFirst.mockResolvedValue(null);

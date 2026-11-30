@@ -245,6 +245,48 @@ describe('Manual payments and allocation on isolated Postgres', () => {
     } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
   });
 
+  it('recovers provider expiry after local failure and permits one owned unpaid cancellation', async () => {
+    const trip = await booking(32, 8, new Date('2098-01-01'), BookingSalesChannel.ONLINE);
+    const sessionId = 'cs_' + randomUUID().replaceAll('-', '');
+    let providerStatus = 'active';
+    const allocation = { process: vi.fn() };
+    vi.stubEnv('PAYMONGO_TEST_SECRET_KEY', 'sk_test_synthetic');
+    vi.stubEnv('PAYMONGO_TEST_WEBHOOK_SECRET', 'synthetic-local-webhook-secret');
+    vi.stubEnv('PAYMONGO_TEST_SUCCESS_URL', 'http://localhost:3003/payments/paymongo/return');
+    vi.stubEnv('PAYMONGO_TEST_CANCEL_URL', 'http://localhost:3003/payments/paymongo/return');
+    const provider = vi.fn(async (url, init) => {
+      if (String(url).endsWith('/expire')) providerStatus = 'expired';
+      return { ok: true, json: async () => ({ data: { id: sessionId, attributes: {
+        livemode: false, status: providerStatus, payments: [],
+        ...(init.method === 'POST' && !String(url).endsWith('/expire') ? { checkout_url: 'https://checkout.paymongo.com/' + sessionId } : {}),
+      } } }) };
+    });
+    vi.stubGlobal('fetch', provider);
+    try {
+      const paymongo = new PaymongoService(prisma as never, allocation as never);
+      await paymongo.createCheckout(customerUserId, trip.id);
+      await expect(cancellations.cancel(customerUserId, trip.id, { reason: 'Cannot cancel active session' })).rejects.toMatchObject({ status: 409 });
+      const failing = new PaymongoService({ $transaction: (work: (tx: Prisma.TransactionClient) => Promise<unknown>) => prisma.$transaction(tx => work(new Proxy(tx, { get(target, key) {
+        if (key === 'payment') return { findFirst: target.payment.findFirst.bind(target.payment), findUnique: target.payment.findUnique.bind(target.payment), update: async () => { throw new Error('Synthetic expiry commit failure'); } };
+        return Reflect.get(target, key);
+      } }))) } as never, allocation as never);
+      await expect(failing.expireCheckout(actorUserId, trip.id, 'Synthetic expiry recovery')).rejects.toThrow('Synthetic expiry commit failure');
+      expect(providerStatus).toBe('expired');
+      expect(await prisma.payment.count({ where: { bookingId: trip.id, paymentStatus: PaymentStatus.PENDING } })).toBe(1);
+      await expect(cancellations.cancel(customerUserId, trip.id, { reason: 'No durable expiry evidence yet' })).rejects.toMatchObject({ status: 409 });
+      await Promise.all([paymongo.expireCheckout(actorUserId, trip.id, 'Retry verified expiry'), paymongo.expireCheckout(actorUserId, trip.id, 'Concurrent expiry retry')]);
+      expect(provider.mock.calls.filter(call => String(call[0]).endsWith('/expire'))).toHaveLength(1);
+      expect(await prisma.paymentAudit.count({ where: { payment: { bookingId: trip.id }, action: 'CHECKOUT_EXPIRED' } })).toBe(1);
+      await expect(paymongo.createCheckout(customerUserId, trip.id)).rejects.toMatchObject({ status: 409 });
+      await Promise.all([cancellations.cancel(customerUserId, trip.id, { reason: 'Cancel after verified expiry' }), cancellations.cancel(customerUserId, trip.id, { reason: 'Cancel after verified expiry' })]);
+      expect((await prisma.booking.findUniqueOrThrow({ where: { id: trip.id } })).bookingStatus).toBe(BookingStatus.CANCELLED);
+      expect(await prisma.bookingCancellation.count({ where: { bookingId: trip.id } })).toBe(1);
+      expect(await prisma.paymongoCheckout.count({ where: { bookingId: trip.id, sessionId } })).toBe(1);
+      expect(await prisma.assignmentRequest.count({ where: { bookingId: trip.id } })).toBe(0);
+      expect(allocation.process).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+  });
+
   it('permits one review handler, audits Admin recovery and clears the claim on Customer resolution', async () => {
     const trip = await booking(31);
     await prisma.booking.update({ where: { id: trip.id }, data: { bookingStatus: BookingStatus.BOOKING_REVIEW } });

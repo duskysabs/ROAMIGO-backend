@@ -1,4 +1,4 @@
-import { BadGatewayException, ServiceUnavailableException } from '@nestjs/common';
+import { BadGatewayException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
 
 type Resource = { id?: unknown; attributes?: Record<string, unknown> };
 
@@ -77,4 +77,28 @@ export async function getVerifiedTestPayment(sessionId: string): Promise<{ amoun
     throw new BadGatewayException('PayMongo has not confirmed one full payment');
   }
   return { amountCentavos: paid[0].attributes.amount as number, currency: paid[0].attributes.currency as string };
+}
+
+export async function expireVerifiedTestCheckout(sessionId: string): Promise<void> {
+  if (!/^cs_[A-Za-z0-9]+$/.test(sessionId)) throw new BadGatewayException('Invalid PayMongo checkout session');
+  const requestHeaders = headers(testSecretKey());
+  const read = async () => {
+    const result = await paymongoRequest(`/checkout_sessions/${sessionId}`, { method: 'GET', headers: requestHeaders });
+    const attributes = result.data?.attributes;
+    if (result.data?.id !== sessionId || attributes?.livemode !== false || !['active', 'expired'].includes(attributes.status as string) || !Array.isArray(attributes.payments)) {
+      throw new BadGatewayException('PayMongo test expiry state could not be verified');
+    }
+    if (attributes.payments.some((payment: Resource) => payment?.attributes?.status !== 'failed')) {
+      throw new ConflictException('PayMongo has a paid, ongoing or unknown payment; reconcile or review it before cancellation');
+    }
+    return attributes.status;
+  };
+  if (await read() === 'expired') return;
+  try {
+    await paymongoRequest(`/checkout_sessions/${sessionId}/expire`, { method: 'POST', headers: requestHeaders });
+  } catch (error) {
+    // A concurrent expiry may be reported as a client error; only retrieval proves the outcome.
+    if (!(error instanceof PaymongoRejectedRequest)) throw error;
+  }
+  if (await read() !== 'expired') throw new ConflictException('PayMongo checkout is still active; booking cancellation remains blocked');
 }
