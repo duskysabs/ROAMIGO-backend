@@ -34,7 +34,10 @@ describe('Admin payment policy HTTP boundary', () => {
     await request(app.getHttpServer()).post('/admin/payment-policies/activate').set('Authorization','Bearer synthetic').send(body).expect(201);
     expect(policies.activate).toHaveBeenCalledWith(actor, body);
     policies.activate.mockClear();
-    for (const invalid of [{ ...body, confirmed: false }, { ...body, daysBefore: 31 }, { ...body, cutoffMinute: 1440 }, { ...body, expectedActiveId: 'unknown' }, { ...body, role: 'ADMIN' }, { ...body, automaticCancellationEnabled: true }]) {
+    await request(app.getHttpServer()).post('/admin/payment-policies/activate').set('Authorization','Bearer synthetic').send({ ...body, automaticCancellationEnabled: true }).expect(201);
+    expect(policies.activate).toHaveBeenCalledWith(actor, { ...body, automaticCancellationEnabled: true });
+    policies.activate.mockClear();
+    for (const invalid of [{ ...body, confirmed: false }, { ...body, daysBefore: 31 }, { ...body, cutoffMinute: 1440 }, { ...body, expectedActiveId: 'unknown' }, { ...body, role: 'ADMIN' }, { ...body, automaticCancellationEnabled: 'true' }, { ...body, automaticCancellationEnabled: null }]) {
       await request(app.getHttpServer()).post('/admin/payment-policies/activate').set('Authorization','Bearer synthetic').send(invalid).expect(400);
     }
     expect(policies.activate).not.toHaveBeenCalled();

@@ -136,7 +136,7 @@ describe('BookingsService quote lifecycle', () => {
     const outerFindFirst = vi.fn().mockResolvedValue(null);
     const tx = {
       $queryRaw: vi.fn(),
-      paymentPolicy: { findFirst: vi.fn().mockResolvedValue({ id: 'policy-version', daysBefore: 3, cutoffMinute: 1020, lateBookingMode: 'REJECT', graceMinutes: 0 }) },
+      paymentPolicy: { findFirst: vi.fn().mockResolvedValue({ id: 'policy-version', daysBefore: 3, cutoffMinute: 1020, lateBookingMode: 'REJECT', graceMinutes: 0, automaticCancellationEnabled: true }) },
       booking: {
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({ id: 'booking-new' }),
@@ -182,7 +182,7 @@ describe('BookingsService quote lifecycle', () => {
     await expect(
       service.submitQuote('00000000-0000-4000-8000-000000000103', command),
     ).resolves.toEqual({ id: 'booking-new' });
-    expect(tx.booking.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ paymentDueAt: new Date('2099-10-07T09:00:00Z'), paymentPolicySnapshot: expect.objectContaining({ policyId: 'policy-version', timezone: 'Asia/Manila', daysBefore: 3 }) }) }));
+    expect(tx.booking.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ paymentDueAt: new Date('2099-10-07T09:00:00Z'), paymentPolicySnapshot: expect.objectContaining({ policyId: 'policy-version', timezone: 'Asia/Manila', daysBefore: 3, automaticCancellationEnabled: true }) }) }));
     expect(tx.bookingQuote.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({

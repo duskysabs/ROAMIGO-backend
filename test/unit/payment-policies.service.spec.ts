@@ -9,8 +9,8 @@ const request = { daysBefore: 3, cutoffMinute: 1020, lateBookingMode: 'REJECT' a
 describe('Admin payment policy activation', () => {
   it('creates an audited policy using the verified actor', async () => {
     const { tx, service } = setup();
-    await service.activate('admin', request);
-    expect(tx.paymentPolicy.create).toHaveBeenCalledWith({ data: expect.objectContaining({ daysBefore: 3, createdByAdminId: 'admin', isActive: true }) });
+    await service.activate('admin', { ...request, automaticCancellationEnabled: true });
+    expect(tx.paymentPolicy.create).toHaveBeenCalledWith({ data: expect.objectContaining({ daysBefore: 3, automaticCancellationEnabled: true, createdByAdminId: 'admin', isActive: true }) });
     expect(tx.masterDataAudit.create).toHaveBeenCalledWith({ data: expect.objectContaining({ actorUserId: 'admin', recordType: 'PAYMENT_POLICY', action: 'ACTIVATE' }) });
   });
   it('denies non-Admin and Driver-linked identities before accessing policies', async () => {

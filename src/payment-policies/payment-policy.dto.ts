@@ -1,4 +1,4 @@
-import { Equals, IsIn, IsInt, IsUUID, Max, Min, ValidateIf } from 'class-validator';
+import { Equals, IsBoolean, IsIn, IsInt, IsUUID, Max, Min, ValidateIf } from 'class-validator';
 
 export class ActivatePaymentPolicyDto {
   @IsInt() @Min(0) @Max(30)
@@ -12,6 +12,10 @@ export class ActivatePaymentPolicyDto {
 
   @IsInt() @Min(0) @Max(10080)
   graceMinutes!: number;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  automaticCancellationEnabled?: boolean;
 
   @ValidateIf((_object, value) => value !== null)
   @IsUUID()

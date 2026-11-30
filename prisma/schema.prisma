@@ -373,6 +373,7 @@ model PaymentPolicy {
   cutoffMinute Int @map("cutoff_minute")
   lateBookingMode String @db.VarChar(10) @map("late_booking_mode")
   graceMinutes Int @map("grace_minutes")
+  automaticCancellationEnabled Boolean @default(false) @map("automatic_cancellation_enabled")
   isActive Boolean @default(false) @map("is_active")
   createdAt DateTime @default(now()) @db.Timestamptz(3) @map("created_at")
   createdByAdminId String @db.Uuid @map("created_by_admin_id")
@@ -843,7 +844,8 @@ model AccountsReceivable {
 model BookingCancellation {
   id                    String               @id @default(uuid()) @db.Uuid @map("cancellation_id")
   bookingId             String               @unique @db.Uuid @map("booking_id")
-  requestedByUserId     String               @db.Uuid @map("requested_by_user_id")
+  requestedByUserId     String?              @db.Uuid @map("requested_by_user_id")
+  actorSource           String               @default("USER") @db.VarChar(10) @map("actor_source")
   reviewedByStaffId     String?              @db.Uuid @map("reviewed_by_staff_id")
   cancellationReason    String               @db.Text @map("cancellation_reason")
   cancellationCategory  CancellationCategory @map("cancellation_category")
@@ -856,7 +858,7 @@ model BookingCancellation {
   reviewNotes            String?              @db.Text @map("review_notes")
 
   booking               Booking               @relation(fields: [bookingId], references: [id], onDelete: Cascade)
-  requestedBy           UserProfile           @relation("CancellationRequester", fields: [requestedByUserId], references: [userId], onDelete: Restrict)
+  requestedBy           UserProfile?          @relation("CancellationRequester", fields: [requestedByUserId], references: [userId], onDelete: Restrict)
   reviewedByStaff       Staff?                @relation("CancellationReviewer", fields: [reviewedByStaffId], references: [id], onDelete: SetNull)
 
   @@map("booking_cancellation")

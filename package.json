@@ -22,6 +22,7 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "test:postgres": "vitest run --config ./vitest.config.postgres.ts",
     "paymongo:check-config": "tsx scripts/check-paymongo-test-config.ts",
+    "payments:process-deadlines": "tsx scripts/process-payment-deadlines.ts",
     "driver:expire-responses": "tsx scripts/process-expired-driver-responses.ts",
     "demo:bootstrap-admin": "tsx scripts/bootstrap-demo-admin.ts",
     "demo:setup-booking": "tsx scripts/setup-demo-booking-data.ts"

@@ -377,7 +377,7 @@ export class BookingsService {
         const submittedAt = new Date();
         const deadline = policy ? {
           paymentDueAt: paymentDeadline(policy, new Date(snapshot.startDatetime), submittedAt),
-          paymentPolicySnapshot: { policyId: policy.id, timezone: 'Asia/Manila', daysBefore: policy.daysBefore, cutoffMinute: policy.cutoffMinute, lateBookingMode: policy.lateBookingMode, graceMinutes: policy.graceMinutes, appliedAt: submittedAt.toISOString(), automaticCancellationEnabled: false },
+          paymentPolicySnapshot: { policyId: policy.id, timezone: 'Asia/Manila', daysBefore: policy.daysBefore, cutoffMinute: policy.cutoffMinute, lateBookingMode: policy.lateBookingMode, graceMinutes: policy.graceMinutes, appliedAt: submittedAt.toISOString(), automaticCancellationEnabled: policy.automaticCancellationEnabled === true },
         } : {};
         const booking = await tx.booking.create({
           data: {
