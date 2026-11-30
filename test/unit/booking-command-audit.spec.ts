@@ -27,7 +27,7 @@ function setup() {
 }
 
 describe('Rejected booking command audit', () => {
-  it('marks every HTTP mutation in the booking workflow controllers', () => {
+  it('marks every user HTTP mutation and keeps provider callbacks outside user audit', () => {
     const reflector = new Reflector();
     const writes = new Set([RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE]);
     let count = 0;
@@ -36,11 +36,15 @@ describe('Rejected booking command audit', () => {
         if (name === 'constructor') continue;
         const method: unknown = Object.getOwnPropertyDescriptor(controller.prototype, name)?.value;
         if (typeof method !== 'function' || !writes.has(reflector.get<RequestMethod>(METHOD_METADATA, method))) continue;
+        if (controller === PaymentsController && name === 'webhook') {
+          expect(reflector.get(BOOKING_COMMAND_AUDIT, method)).toBeUndefined();
+          continue;
+        }
         expect(reflector.get(BOOKING_COMMAND_AUDIT, method), `${controller.name}.${name}`).toBeDefined();
         count++;
       }
     }
-    expect(count).toBe(19);
+    expect(count).toBe(23);
   });
 
   it('records safe state evidence without serializing private exception detail', async () => {

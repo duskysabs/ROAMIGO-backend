@@ -22,10 +22,15 @@ import {
   BookingReviewDecisionDto,
 } from './dto/booking-review-decision.dto.js';
 import { RecordOutsourcedDetailsDto } from './dto/record-outsourced-details.dto.js';
+import { manageReviewClaim, releaseResolvedReviewClaim, requireReviewClaim, reviewClaimInclude, type ReviewClaimOperation } from './booking-review-claims.js';
 
 @Injectable()
 export class BookingReviewsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  manageClaim(actorUserId: string, bookingId: string, operation: ReviewClaimOperation, expectedVersion: number, reason?: string) {
+    return manageReviewClaim(this.prisma, actorUserId, bookingId, operation, expectedVersion, reason);
+  }
 
   async listPending(actorUserId: string) {
     return this.prisma.$transaction(async tx => {
@@ -40,6 +45,7 @@ export class BookingReviewsService {
           passengerCount: true,
           finalQuotedPrice: true,
           createdAt: true,
+          reviewClaim: { include: reviewClaimInclude },
           customer: {
             select: {
               userId: true,
@@ -87,6 +93,7 @@ export class BookingReviewsService {
           tourPackage: true,
           stops: { orderBy: { sequenceNumber: 'asc' } },
           outsourcedDetails: true,
+          reviewClaim: { include: reviewClaimInclude },
           transitions: { orderBy: { occurredAt: 'asc' } },
           reviewEvents: { orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }], include: { actor: { select: { firstName: true, lastName: true } } } },
         },
@@ -124,6 +131,7 @@ export class BookingReviewsService {
         throw new BadRequestException('Booking is not awaiting staff review');
       }
 
+      await requireReviewClaim(tx, bookingId, actorUserId);
       const previous = await tx.outsourcedDetails.findUnique({ where: { bookingId } });
       if (!Number.isSafeInteger(dto.expectedVersion) || dto.expectedVersion !== (previous?.version ?? 0)) {
         throw new ConflictException({ code: 'STALE_REVIEW_OFFER', message: 'The offer changed. Reload the review before saving.' });
@@ -198,6 +206,7 @@ export class BookingReviewsService {
         throw withBookingAttemptStates(new BadRequestException('Booking is not awaiting staff review'), booking.bookingStatus, BookingStatus.REJECTED);
       }
 
+      await requireReviewClaim(tx, bookingId, actorUserId);
       assertBookingTransition(booking.bookingStatus, BookingStatus.REJECTED);
       const changed = await tx.booking.updateMany({
         where: { id: bookingId, bookingStatus: BookingStatus.BOOKING_REVIEW },
@@ -217,6 +226,7 @@ export class BookingReviewsService {
         },
       });
       await tx.bookingReviewEvent.create({ data: { bookingId, actorUserId, action: 'STAFF_REJECTED', nextState: BookingStatus.REJECTED } });
+      await releaseResolvedReviewClaim(tx, bookingId, actorUserId);
       await tx.notification.create({
         data: {
           recipientUserId: booking.customerUserId,
@@ -304,6 +314,7 @@ export class BookingReviewsService {
               : 'Customer rejected the outsourced vehicle and driver',
         },
       });
+      await releaseResolvedReviewClaim(tx, bookingId, customerUserId);
       await this.notifyStaff(
         tx,
         bookingId,

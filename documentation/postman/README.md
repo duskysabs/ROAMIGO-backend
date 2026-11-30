@@ -16,7 +16,7 @@ leave login credentials blank; the identity requests capture the user IDs.
 Never commit populated environments or tokens. These exports contain no secrets
 and do not import the backend `.env` file.
 
-The suite contains 82 current endpoints, 186 request templates and 72 individual
+The suite contains 85 current endpoints, 192 request templates and 75 individual
 missing-auth checks. [The coverage inventory](all-endpoints-coverage.md) maps each
 endpoint to its controller and request folder. Assertions check exact HTTP codes,
 response shapes, ownership, payment states and Driver transitions. This is
@@ -211,3 +211,11 @@ missing-auth templates cover those routes. All package/pricing/category writes
 now record atomic audit snapshots; no public audit reader is provided. Existing
 successful request bodies remain compatible. Apply the reviewed audit migration
 before running the updated backend. No new Postman requests were executed here.
+
+
+## Booking Review handler extension (#86)
+
+Read Staff detail to capture reviewClaimVersion, then choose one deliberate claim,
+release or Admin-takeover request in the new handler folder. Writes require
+scenario=reviewClaims and runWrites=true on disposable data. Offer edits and
+rejection now require the current handler. No new Postman case was executed.

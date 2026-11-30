@@ -71,6 +71,12 @@ rejected and other ingress routes returned 404. All records were in a disposable
 local database. This verifies sandbox card checkout, not live payments, wallets,
 refunds, cancellation recovery or deployment readiness.
 
+After integrating the merged review claims baseline, combined verification passed
+466 unit tests, 112 HTTP tests, lint and build. A new disposable local database
+applied all 15 migrations and passed 27 PostgreSQL tests covering both features.
+The user-command audit coverage explicitly excludes the separately signed
+provider webhook, whose successful payment evidence uses a SYSTEM actor.
+
 Provider references: [Hosted Checkout](https://docs.paymongo.com/docs/payment-channels-hosted-checkout),
 [signature setup](https://docs.paymongo.com/docs/developer-tools-webhook-setup-management),
 [idempotent requests](https://docs.paymongo.com/reference/idempotent-requests).

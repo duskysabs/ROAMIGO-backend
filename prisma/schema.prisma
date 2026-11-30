@@ -295,6 +295,7 @@ model UserProfile {
   masterDataAudits MasterDataAudit[]
   bookingTransitions BookingTransition[]
   reviewEvents BookingReviewEvent[]
+  reviewClaims BookingReviewClaim[]
   paymentAudits PaymentAudit[]
   assignmentRequests AssignmentRequest[]
   driverEvents DriverEvent[]
@@ -482,6 +483,7 @@ model Booking {
   transitions              BookingTransition[]
   assignmentRequest        AssignmentRequest?
   reviewEvents             BookingReviewEvent[]
+  reviewClaim              BookingReviewClaim?
 
   @@index([customerUserId, createdAt])
   @@unique([customerUserId, idempotencyKey])
@@ -862,6 +864,20 @@ model Refund {
   processedByStaff   Staff?       @relation("RefundProcessor", fields: [processedByStaffId], references: [id], onDelete: SetNull)
 
   @@map("refund")
+  @@schema("public")
+}
+
+model BookingReviewClaim {
+  bookingId       String       @id @db.Uuid @map("booking_id")
+  version         Int          @default(1)
+  claimedByUserId String?      @db.Uuid @map("claimed_by_user_id")
+  claimedAt       DateTime?    @db.Timestamptz(3) @map("claimed_at")
+  updatedAt       DateTime     @updatedAt @db.Timestamptz(3) @map("updated_at")
+  booking         Booking      @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+  claimedBy       UserProfile? @relation(fields: [claimedByUserId], references: [userId], onDelete: Restrict)
+
+  @@index([claimedByUserId])
+  @@map("booking_review_claim")
   @@schema("public")
 }
 
