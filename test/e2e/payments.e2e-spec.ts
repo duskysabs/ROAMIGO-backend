@@ -14,7 +14,7 @@ describe('Manual payment HTTP boundaries', () => {
   let app: INestApplication;
   const id = '00000000-0000-4000-8000-000000000001';
   const getUser = vi.fn();
-  const payments = { record: vi.fn(), review: vi.fn(), listMine: vi.fn(), pending: vi.fn() };
+  const payments = { record: vi.fn(), review: vi.fn(), listMine: vi.fn(), pending: vi.fn(), overdue: vi.fn() };
   const paymongo = { createCheckout: vi.fn(), acceptWebhook: vi.fn(), reconcile: vi.fn() };
   const assignments = { retry: vi.fn(), pending: vi.fn() };
 
@@ -89,6 +89,19 @@ describe('Manual payment HTTP boundaries', () => {
     getUser.mockRejectedValue(new UnauthorizedException());
     await request(app.getHttpServer()).post(`/staff/assignment-requests/${id}/retry`).expect(401);
     expect(assignments.retry).not.toHaveBeenCalled();
+  });
+
+  it('protects overdue queue reads and bounds pagination', async () => {
+    await request(app.getHttpServer()).get('/staff/payment-deadlines/overdue').expect(401);
+    for (const role of [UserRole.CUSTOMER, UserRole.DRIVER]) {
+      getUser.mockResolvedValue({ id, profile: { role } });
+      await request(app.getHttpServer()).get('/staff/payment-deadlines/overdue').set('Authorization','Bearer synthetic').expect(403);
+    }
+    getUser.mockResolvedValue({ id, profile: { role: UserRole.STAFF } });
+    payments.overdue.mockResolvedValue({ items: [], nextCursor: null });
+    await request(app.getHttpServer()).get('/staff/payment-deadlines/overdue?limit=10').set('Authorization','Bearer synthetic').expect(200);
+    expect(payments.overdue).toHaveBeenCalledWith(id, expect.objectContaining({ limit: 10 }));
+    await request(app.getHttpServer()).get('/staff/payment-deadlines/overdue?limit=101').set('Authorization','Bearer synthetic').expect(400);
   });
 
   it('denies anonymous, Customer and Driver reconciliation requests', async () => {
