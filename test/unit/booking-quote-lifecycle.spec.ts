@@ -15,8 +15,8 @@ describe('BookingsService quote lifecycle', () => {
   const snapshot = {
     vehicleTypeId: '00000000-0000-4000-8000-000000000102',
     bookingType: BookingType.CUSTOM_TRIP,
-    startDatetime: '2026-10-10T08:00:00.000Z',
-    endDatetime: '2026-10-10T10:00:00.000Z',
+    startDatetime: '2099-10-10T08:00:00.000Z',
+    endDatetime: '2099-10-10T10:00:00.000Z',
     passengerCount: 2,
     stops: [
       {
@@ -135,6 +135,8 @@ describe('BookingsService quote lifecycle', () => {
     const transaction = vi.fn();
     const outerFindFirst = vi.fn().mockResolvedValue(null);
     const tx = {
+      $queryRaw: vi.fn(),
+      paymentPolicy: { findFirst: vi.fn().mockResolvedValue({ id: 'policy-version', daysBefore: 3, cutoffMinute: 1020, lateBookingMode: 'REJECT', graceMinutes: 0 }) },
       booking: {
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({ id: 'booking-new' }),
@@ -180,6 +182,7 @@ describe('BookingsService quote lifecycle', () => {
     await expect(
       service.submitQuote('00000000-0000-4000-8000-000000000103', command),
     ).resolves.toEqual({ id: 'booking-new' });
+    expect(tx.booking.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ paymentDueAt: new Date('2099-10-07T09:00:00Z'), paymentPolicySnapshot: expect.objectContaining({ policyId: 'policy-version', timezone: 'Asia/Manila', daysBefore: 3 }) }) }));
     expect(tx.bookingQuote.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
@@ -199,6 +202,8 @@ describe('BookingsService quote lifecycle', () => {
 
   it('creates a review booking when no internal vehicle is available and the customer opts in', async () => {
     const tx = {
+      $queryRaw: vi.fn(),
+      paymentPolicy: { findFirst: vi.fn().mockResolvedValue(null) },
       booking: {
         findFirst: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({ id: 'booking-review' }),
