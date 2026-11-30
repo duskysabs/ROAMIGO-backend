@@ -1,5 +1,12 @@
 # Booking Module: Pending Work
 
+Current release status is maintained in
+[release readiness](./deployment/release-readiness.md), reviewed November 30,
+2026. The November 8 assessment below is historical: face-to-face booking,
+PayMongo sandbox, master-data management, review consent/claims and fresh local
+migration/concurrency verification have since been delivered. Its old pending
+rows must not be read as current release blockers or current verification claims.
+
 **Current-state review:** November 8, 2026
 
 This module establishes the booking-foundation schema, durable quote flow, and

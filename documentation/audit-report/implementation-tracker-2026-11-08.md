@@ -1,5 +1,11 @@
 # Backend implementation and issue reconciliation
 
+Historical assessment. For the November 30, 2026 merged baseline and ordered
+remaining work, use [release readiness](../deployment/release-readiness.md).
+Later verified delivery supersedes the unexecuted-test and missing-feature notes
+below for the named completed slices. Parent issues still require full-scope
+evidence; a merged slice does not close every original criterion.
+
 Reviewed: November 8, 2026. Baseline: dev.
 
 Completed below means the named scoped behavior exists in code, not that it is
