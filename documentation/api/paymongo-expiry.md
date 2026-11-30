@@ -47,11 +47,22 @@ The browser cancel URL is not a provider cancellation command.
 
 ## Verification
 
-Source/diff review only. Unit, HTTP, migration application, PostgreSQL, lint,
-build and actual provider expiry checks are NOT RUN for this slice. Coverage is
-authored for provider refusal/uncertainty/malformed state, concurrent payment,
-actor recheck, recorded expiry/replay, cancellation gating and recovery after
-provider expiry succeeds but the local payment update fails.
+Verified November 30, 2026: user-run 55 unit tests, 26 HTTP tests, lint and build
+passed. A fresh disposable local PostgreSQL database applied all 17 migrations
+and passed 28 tests, including provider-success/local-failure recovery,
+concurrent expiry retries and one owned Customer cancellation. Provider HTTP is
+stubbed in the database suite. The existing pg concurrent-query deprecation
+warning remains nonfatal.
+
+Actual PayMongo sandbox API verification also passed through the local backend.
+A synthetic unpaid checkout blocked Customer cancellation and denied Customer
+access to the operator expiry command. Admin expiry and its retry succeeded;
+independent provider retrieval confirmed test mode and expired status. Checkout
+reuse was rejected. Customer cancellation and replay produced one zero-fee
+cancellation, one immutable expiry audit, one retained checkout record, no paid
+timestamp and no assignment/handoff. The payment remained EXPIRED and the
+booking became CANCELLED. No funds moved, public tunnel was needed or hosted
+database changed. This was API verification, not a new browser UI rehearsal.
 
 From `work/issue65-unpaid-cancellation` on `codex/92-paymongo-expiry`:
 
