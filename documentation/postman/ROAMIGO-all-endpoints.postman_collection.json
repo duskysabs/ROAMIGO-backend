@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "ac4475a4-eafd-54cc-a388-6ae59057bf73",
     "name": "ROAMIGO: Complete Backend API",
-    "description": "All 87 declared NestJS endpoints, including PayMongo test checkout and webhook. Import the matching blank environment. Start with reads and missing-auth checks; enable writes only for isolated test fixtures. Select one scenario at a time. See README and all-endpoints-coverage.md. API requests have not been executed.",
+    "description": "All 90 declared NestJS endpoints, including PayMongo test checkout and webhook. Import the matching blank environment. Start with reads and missing-auth checks; enable writes only for isolated test fixtures. Select one scenario at a time. See README and all-endpoints-coverage.md. API requests have not been executed.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -11439,6 +11439,255 @@
             },
             "description": "Requires a stored paid test checkout. This performs provider reads and may settle payment; use only disposable synthetic fixtures. No request was executed."
           }
+        }
+      ]
+    },
+    {
+      "name": "Admin payment policies (#94)",
+      "description": "Run list first; activation is a deliberate synthetic example, not an approved default cutoff. No requests executed.",
+      "item": [
+        {
+          "name": "GET payment policies",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl')) pm.execution.skipRequest();",
+                  "if (!pm.environment.get('adminToken')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected response', () => pm.expect(pm.response.code).to.eql(200));",
+                  "if (pm.response.code === 200) pm.collectionVariables.set('paymentPolicyExpected', JSON.stringify(pm.response.json().find(row => row.isActive)?.id ?? null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/payment-policies",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        },
+        {
+          "name": "Missing auth: GET payment policies",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected response', () => pm.expect(pm.response.code).to.eql(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/payment-policies",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ]
+          }
+        },
+        {
+          "name": "POST activate payment policy",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl')) pm.execution.skipRequest();",
+                  "if (!pm.environment.get('adminToken')) pm.execution.skipRequest();",
+                  "if (pm.environment.get('scenario') !== 'paymentPolicy' || pm.environment.get('runWrites') !== 'true' || pm.collectionVariables.get('paymentPolicyExpected') === undefined) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected response', () => pm.expect(pm.response.code).to.eql(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/payment-policies/activate",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"daysBefore\":3,\"cutoffMinute\":1020,\"lateBookingMode\":\"REJECT\",\"graceMinutes\":0,\"expectedActiveId\":{{paymentPolicyExpected}},\"confirmed\":true}"
+            }
+          }
+        },
+        {
+          "name": "Missing auth: POST activate payment policy",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected response', () => pm.expect(pm.response.code).to.eql(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/payment-policies/activate",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Overdue payment support (#96)",
+      "item": [
+        {
+          "name": "GET overdue payment queue",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/staff/payment-deadlines/overdue?limit=20",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl')) pm.execution.skipRequest();",
+                  "if (!pm.environment.get('staffToken')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected response', () => pm.expect(pm.response.code).to.eql(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Missing auth: GET overdue payment queue",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/staff/payment-deadlines/overdue?limit=20",
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Expected response', () => pm.expect(pm.response.code).to.eql(401));"
+                ]
+              }
+            }
+          ]
         }
       ]
     },

@@ -16,7 +16,7 @@ leave login credentials blank; the identity requests capture the user IDs.
 Never commit populated environments or tokens. These exports contain no secrets
 and do not import the backend `.env` file.
 
-The suite contains 87 current endpoints, 196 request templates and 77 individual
+The suite contains 90 current endpoints, 202 request templates and 80 individual
 missing-auth checks. [The coverage inventory](all-endpoints-coverage.md) maps each
 endpoint to its controller and request folder. Assertions check exact HTTP codes,
 response shapes, ownership, payment states and Driver transitions. This is
@@ -228,6 +228,22 @@ scenario and one missing-auth case. The support scenario requires
 scenario=paymongoReconcile, runWrites=true, runProviderCalls=true and staffToken.
 Use a stored paid test checkout on a disposable fixture. These requests are
 authored and not executed. See ../api/paymongo-reconciliation.md.
+
+
+## Admin payment policy extension (#94)
+
+GET /admin/payment-policies and POST /admin/payment-policies/activate add two
+known endpoints and four authored templates including missing-auth checks. List
+first to capture paymentPolicyExpected. Activation requires scenario=paymentPolicy,
+runWrites=true and adminToken. The example cutoff is synthetic and must be reviewed
+before any write. These requests were not executed. See ../api/payment-policies.md.
+
+
+## Overdue payment support (#96)
+
+GET /staff/payment-deadlines/overdue adds one read and one missing-auth template.
+It is a review queue, not a cancellation eligibility decision. No request executed.
+See ../api/payment-deadline-queue.md.
 
 
 ## PayMongo expiry extension (#92)

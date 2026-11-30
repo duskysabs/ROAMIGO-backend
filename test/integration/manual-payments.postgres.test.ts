@@ -1,3 +1,4 @@
+import { PaymentPoliciesService } from '../../src/payment-policies/payment-policies.service.js';
 import { createHmac, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -646,5 +647,46 @@ describe('Manual payments and allocation on isolated Postgres', () => {
     expect(await prisma.pricingConfiguration.count({ where: { vehicleTypeId: type.id, isActive: true } })).toBe(1);
     expect((await prisma.pricingConfiguration.findUniqueOrThrow({ where: { id: original.id } })).isActive).toBe(false);
     expect(await prisma.masterDataAudit.count({ where: { recordId: original.id, action: 'DEACTIVATE' } })).toBe(1);
+  });
+  it('versions payment policies, rolls back failed activation and preserves booking deadlines', async () => {
+    const policies = new PaymentPoliciesService(prisma as never);
+    const command = { daysBefore: 3, cutoffMinute: 1020, lateBookingMode: 'REJECT' as const, graceMinutes: 0, expectedActiveId: null, confirmed: true };
+    const first = await policies.activate(actorUserId, command);
+    const trip = await prisma.booking.create({ data: { customerUserId, vehicleTypeId, bookingType: BookingType.CUSTOM_TRIP, salesChannel: BookingSalesChannel.ONLINE, startDatetime: new Date('2099-12-10T04:00:00Z'), endDatetime: new Date('2099-12-10T05:00:00Z'), passengerCount: 1, bookingStatus: BookingStatus.AWAITING_PAYMENT, totalDistanceKm: '1.00', estimatedDurationMinutes: 60, finalQuotedPrice: '1200.00', paymentDueAt: new Date('2099-12-07T09:00:00Z'), paymentPolicySnapshot: { policyId: first.id, daysBefore: 3 } } });
+    const failing = new PaymentPoliciesService({ $transaction: (work: (tx: Prisma.TransactionClient) => Promise<unknown>) => prisma.$transaction(tx => work(new Proxy(tx, { get(target, key) {
+      if (key === 'masterDataAudit') return { create: async () => { throw new Error('Synthetic policy audit failure'); } };
+      return Reflect.get(target,key);
+    } }))) } as never);
+    await expect(failing.activate(actorUserId, { ...command, expectedActiveId: first.id })).rejects.toThrow('Synthetic policy audit failure');
+    expect((await prisma.paymentPolicy.findUniqueOrThrow({ where: { id: first.id } })).isActive).toBe(true);
+    const results = await Promise.allSettled([2,4].map(daysBefore => policies.activate(actorUserId, { ...command, daysBefore, expectedActiveId: first.id })));
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(await prisma.paymentPolicy.count({ where: { isActive: true } })).toBe(1);
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: trip.id } })).paymentDueAt?.toISOString()).toBe('2099-12-07T09:00:00.000Z');
+    await expect(prisma.booking.update({ where: { id: trip.id }, data: { paymentDueAt: new Date('2099-12-08') } })).rejects.toThrow();
+    await expect(prisma.paymentPolicy.update({ where: { id: first.id }, data: { daysBefore: 1 } })).rejects.toThrow();
+    expect(await prisma.$queryRaw<Array<{ allowed: boolean }>>`SELECT has_table_privilege('authenticated', 'public.payment_policy', 'SELECT,INSERT,UPDATE,DELETE') AS allowed`).toEqual([{ allowed: false }]);
+  });
+  it('blocks overdue checkout reuse and retains late verified funds in the support queue without allocation', async () => {
+    const trip = await prisma.booking.create({ data: { customerUserId, vehicleTypeId, salesChannel: BookingSalesChannel.ONLINE, bookingType: BookingType.CUSTOM_TRIP, startDatetime: new Date('2099-12-20T04:00:00Z'), endDatetime: new Date('2099-12-20T05:00:00Z'), passengerCount: 1, bookingStatus: BookingStatus.AWAITING_PAYMENT, totalDistanceKm: '1.00', estimatedDurationMinutes: 60, finalQuotedPrice: '1200.00', paymentDueAt: new Date('2000-01-01'), paymentPolicySnapshot: { policyId: randomUUID(), timezone: 'Asia/Manila' } } });
+    const sessionId = 'cs_' + randomUUID().replaceAll('-','');
+    await prisma.paymongoCheckout.create({ data: { bookingId: trip.id, sessionId, checkoutUrl: 'https://checkout.paymongo.com/' + sessionId } });
+    await prisma.payment.create({ data: { bookingId: trip.id, provider: 'paymongo:test', providerReference: sessionId, paymentChannel: PaymentChannel.ONLINE, paymentMethod: PaymentMethod.OTHER, amount: '1200.00', currency: 'PHP', paymentStatus: PaymentStatus.PENDING } });
+    const allocation = { process: vi.fn() };
+    vi.stubEnv('PAYMONGO_TEST_SECRET_KEY','sk_test_synthetic');vi.stubEnv('PAYMONGO_TEST_WEBHOOK_SECRET','synthetic');
+    vi.stubEnv('PAYMONGO_TEST_SUCCESS_URL','http://localhost:3000/payments/paymongo/return');vi.stubEnv('PAYMONGO_TEST_CANCEL_URL','http://localhost:3000/payments/paymongo/return');
+    const provider = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: { id: sessionId, attributes: { livemode: false, payments: [{ attributes: { status: 'paid', amount: 120000, currency: 'PHP' } }] } } }) });
+    vi.stubGlobal('fetch',provider);
+    try {
+      const service = new PaymongoService(prisma as never,allocation as never);
+      await expect(service.createCheckout(customerUserId,trip.id)).rejects.toMatchObject({ status: 409 });
+      expect(provider).not.toHaveBeenCalled();
+      await service.reconcile(actorUserId,trip.id,'Synthetic delayed confirmation review');
+      expect(await prisma.payment.count({ where: { bookingId: trip.id, paymentStatus: PaymentStatus.PAID } })).toBe(1);
+      expect(await prisma.assignmentRequest.count({ where: { bookingId: trip.id } })).toBe(0);
+      const queue = await payments.overdue(actorUserId,{ limit: 100 });
+      expect(queue.items.find(row => row.bookingId === trip.id)).toMatchObject({ providerReview: 'KNOWN_SESSION', requiresFinancialReview: true });
+      expect(allocation.process).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals();vi.unstubAllEnvs(); }
   });
 });

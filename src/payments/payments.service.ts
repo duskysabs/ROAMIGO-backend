@@ -94,6 +94,30 @@ export class PaymentsService {
     });
   }
 
+  async overdue(actorUserId: string, query: CursorPageQueryDto) {
+    return this.prisma.$transaction(async tx => {
+      await requireStaffOperator(tx, actorUserId);
+      const rows = await tx.booking.findMany({
+        where: { bookingStatus: BookingStatus.AWAITING_PAYMENT, paymentDueAt: { lte: new Date() } },
+        select: { id: true, paymentDueAt: true, startDatetime: true, salesChannel: true,
+          paymongoCheckout: { select: { sessionId: true } },
+          payments: { select: { paymentStatus: true, paidAt: true } },
+          assignmentRequest: { select: { bookingId: true } },
+        },
+        orderBy: [{ paymentDueAt: 'asc' }, { id: 'asc' }], take: query.limit + 1,
+        ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
+      });
+      const items = rows.slice(0, query.limit).map(row => ({
+        bookingId: row.id, paymentDueAt: row.paymentDueAt, startDatetime: row.startDatetime, salesChannel: row.salesChannel,
+        providerReview: row.paymongoCheckout ? row.paymongoCheckout.sessionId ? 'KNOWN_SESSION' : 'AMBIGUOUS_SESSION' : 'NO_CHECKOUT',
+        paymentStates: row.payments.map(payment => payment.paymentStatus),
+        requiresFinancialReview: row.payments.some(payment => payment.paidAt !== null || ![PaymentStatus.FAILED, PaymentStatus.EXPIRED].some(status => status === payment.paymentStatus)),
+        allocationReviewRequired: Boolean(row.assignmentRequest),
+      }));
+      return { items, nextCursor: rows.length > query.limit ? items.at(-1)?.bookingId ?? null : null };
+    });
+  }
+
   async review(actorUserId: string, paymentId: string, approve: boolean, dto: ReviewManualPaymentDto) {
     const payment = await this.prisma.$transaction(async (tx) => {
       const actor = await requireStaffOperator(tx, actorUserId);

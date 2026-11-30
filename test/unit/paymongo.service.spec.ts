@@ -114,6 +114,25 @@ describe('PayMongo booking payment workflow', () => {
     expect(createTestCheckout).not.toHaveBeenCalled();
   });
 
+  it('blocks opening or resuming checkout at the immutable booking deadline', async () => {
+    tx.booking.findFirst.mockResolvedValue({ ...booking, paymentDueAt: new Date(0) });
+    tx.paymongoCheckout.findUnique.mockResolvedValue({ bookingId: booking.id, sessionId: 'cs_123', checkoutUrl: 'https://checkout.paymongo.com/example' });
+    await expect(service.createCheckout(booking.customerUserId, booking.id)).rejects.toMatchObject({ status: 409 });
+    expect(createTestCheckout).not.toHaveBeenCalled();
+    expect(tx.paymongoCheckout.create).not.toHaveBeenCalled();
+    expect(tx.payment.update).not.toHaveBeenCalled();
+  });
+
+  it('preserves verified funds after the deadline without automatic assignment', async () => {
+    tx.userProfile.findUnique.mockResolvedValue({ role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: null });
+    tx.paymongoCheckout.findUnique.mockResolvedValue({ bookingId: booking.id, sessionId: 'cs_123' });
+    tx.payment.findUnique.mockResolvedValue({ ...payment, booking: { ...booking, paymentDueAt: new Date(0) } });
+    await service.reconcile('operator', booking.id, 'Late confirmation review');
+    expect(tx.payment.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ paymentStatus: PaymentStatus.PAID }) }));
+    expect(tx.assignmentRequest.create).not.toHaveBeenCalled();
+    expect(tx.booking.update).not.toHaveBeenCalled();
+  });
+
   it('denies ineligible reconciliation before provider work', async () => {
     for (const actor of [null, { role: UserRole.CUSTOMER, accountStatus: AccountStatus.ACTIVE },
       { role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: { driver: {} } },

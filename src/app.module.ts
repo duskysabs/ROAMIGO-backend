@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PaymentPoliciesModule } from './payment-policies/payment-policies.module.js';
 // import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
@@ -33,6 +34,7 @@ import { BookingCommandAuditModule } from './booking-audit/booking-command-audit
     // }),
 
     AuthModule,
+    PaymentPoliciesModule,
     SupabaseModule,
     PrismaModule,
     UserProfilesModule,
