@@ -5,7 +5,7 @@ This integration accepts **test payments only**. It requires a PayMongo `sk_test
 ## Setup
 
 1. Apply the Prisma migration and set `PAYMONGO_TEST_SECRET_KEY` in the backend environment. Do not commit the key.
-2. Set `PAYMONGO_TEST_SUCCESS_URL` and `PAYMONGO_TEST_CANCEL_URL` to frontend pages. These URLs only control where PayMongo sends the customer. A success redirect is **not** payment proof. `PAYMONGO_TEST_PAYMENT_METHODS` defaults to `card,gcash,paymaya`; set a subset if the test account only permits some methods.
+2. Set `PAYMONGO_TEST_SUCCESS_URL` and `PAYMONGO_TEST_CANCEL_URL` to the frontend `/payments/paymongo/return` page. The backend appends the owned booking ID. These URLs only control where PayMongo sends the customer. A success redirect is **not** payment proof. `PAYMONGO_TEST_PAYMENT_METHODS` defaults to `card`; enable `gcash` or `paymaya` only when the test account supports them.
 3. Register a **test mode** PayMongo webhook at `https://<backend-host>/webhooks/paymongo/test` for `checkout_session.payment.paid`. Save that endpoint's separate signing secret as `PAYMONGO_TEST_WEBHOOK_SECRET`. The backend must be reachable over public HTTPS for PayMongo to deliver events.
 4. Start checkout for a customer-owned **online** booking awaiting payment with `POST /bookings/:bookingId/payments/paymongo/checkout` using the customer's normal bearer token. Send no request body. Open the returned `checkoutUrl` in the browser.
 5. Read `GET /bookings/:bookingId/payments` to show the current status. Expect `PENDING` until a signed webhook is processed.
@@ -15,3 +15,49 @@ The checkout is limited to a customer-owned `ONLINE` booking in `AWAITING_PAYMEN
 The webhook verifies PayMongo's test signature over the exact request bytes and rejects stale signatures. It fetches the checkout session from PayMongo, checks test mode, one paid PHP payment, and the full quoted amount, then records the event and payment in one database transaction. A duplicate event does not create another transition or assignment. A paid booking creates a durable assignment request; allocation then follows the existing assignment workflow. A payment received after the booking changed state is recorded for staff review without assigning the booking.
 
 The checkout request uses a booking-specific PayMongo idempotency key. PayMongo retains keys for 24 hours. If PayMongo definitively rejects a checkout request, the reservation is cleared so it can be retried after correcting the problem. If session creation times out or the process stops after contacting PayMongo, the booking stays reserved and returns a conflict on retry. Check the PayMongo test dashboard before clearing or retrying it manually so two payable sessions are not opened, especially after PayMongo's 24-hour idempotency window. This first test slice does not implement automatic checkout expiry, cancellation, refund, or recovery of ambiguous creation results.
+
+## Current integration follow-up
+
+The draft branch is reconciled with the current booking transition/audit and
+versioned-consent baseline. Checkout creation rechecks active, non-driver Customer
+eligibility inside its transaction, requires the webhook signing secret before
+provider creation, rejects live-mode responses and limits hosted redirect URLs to
+HTTPS `checkout.paymongo.com`. Client prices, currency and return URLs are ignored.
+
+An existing PayMongo checkout, including an ambiguous preparation reservation,
+blocks the ordinary zero-fee unpaid cancellation command. Returning from or leaving
+checkout does not cancel its payable provider session. Provider expiry/cancellation
+and refunds need a separate reviewed recovery path. A late independently verified
+payment is preserved for review without falsely assigning a cancelled booking.
+
+`202611300005_paymongo_payment_safety` adds explicit SYSTEM payment-audit actors
+and immutable, session-linked webhook evidence. Existing manual audit rows retain
+USER attribution. Provider confirmation is not attributed to a fabricated Customer
+action. Apply it after the original `202611170001_paymongo_test_checkout` migration.
+
+The paired frontend is disabled by default. Enable its server-only
+`PAYMONGO_TEST_UI_ENABLED=true` only alongside the configured sandbox backend.
+It offers checkout only for known ONLINE bookings awaiting payment and shows the
+server's actual booking state on return. It never treats a query parameter as paid.
+
+From a worktree using the ignored root configuration, check only setting presence:
+
+```bash
+DOTENV_CONFIG_PATH=../../.env npm run paymongo:check-config
+```
+
+This diagnostic prints no key values and does not prove provider credentials or
+webhook delivery. The current local configuration has no PayMongo test secret or
+webhook signing secret. Real provider verification is blocked until those are
+configured and a test webhook has a publicly reachable HTTPS domain endpoint.
+No hosted migration, key storage in source, public tunnel or deployment was added.
+
+New focused and PostgreSQL cases cover Customer/Driver restrictions, checkout
+reuse, system attribution, signed concurrent webhook handling, one durable handoff,
+immutable webhook evidence and active-checkout cancellation denial. These new
+checks, lint/build and browser verification are not run for this follow-up.
+
+Provider references: [Hosted Checkout](https://docs.paymongo.com/docs/payment-channels-hosted-checkout),
+[signature setup](https://docs.paymongo.com/docs/developer-tools-webhook-setup-management),
+[idempotent requests](https://docs.paymongo.com/reference/idempotent-requests).
+The existing v1 adapter remains in use; the provider currently supports v1 and v2.

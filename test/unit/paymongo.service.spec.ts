@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '../../src/generated/prisma/client.js';
-import { BookingSalesChannel, BookingStatus, PaymentStatus } from '../../src/generated/prisma/enums.js';
+import { AccountStatus, BookingSalesChannel, BookingStatus, PaymentChannel, PaymentStatus, UserRole } from '../../src/generated/prisma/enums.js';
 import { PaymongoService } from '../../src/payments/paymongo.service.js';
 import { createTestCheckout, getVerifiedTestPayment, PaymongoRejectedRequest } from '../../src/payments/paymongo-client.js';
 
@@ -15,9 +15,10 @@ vi.mock('../../src/payments/paymongo-client.js', () => ({
 
 describe('PayMongo booking payment workflow', () => {
   const booking = { id: 'booking-id', customerUserId: 'customer-id', bookingStatus: BookingStatus.AWAITING_PAYMENT, salesChannel: BookingSalesChannel.ONLINE, finalQuotedPrice: new Prisma.Decimal('1200.00') };
-  const payment = { id: 'payment-id', bookingId: booking.id, paymentStatus: PaymentStatus.PENDING, amount: booking.finalQuotedPrice, booking };
+  const payment = { id: 'payment-id', bookingId: booking.id, paymentChannel: PaymentChannel.ONLINE, paymentStatus: PaymentStatus.PENDING, amount: booking.finalQuotedPrice, booking };
   const tx = {
     $queryRaw: vi.fn(),
+    userProfile: { findUnique: vi.fn() },
     booking: { findFirst: vi.fn(), findUniqueOrThrow: vi.fn(), update: vi.fn() },
     paymongoCheckout: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
     paymongoWebhookEvent: { findUnique: vi.fn(), create: vi.fn() },
@@ -34,6 +35,7 @@ describe('PayMongo booking payment workflow', () => {
     vi.stubEnv('PAYMONGO_TEST_CANCEL_URL', 'https://example.com/cancel');
     vi.stubEnv('PAYMONGO_TEST_WEBHOOK_SECRET', 'whsk_test_example');
     tx.booking.findFirst.mockResolvedValue(booking);
+    tx.userProfile.findUnique.mockResolvedValue({ role: UserRole.CUSTOMER, accountStatus: AccountStatus.ACTIVE, staff: null });
     tx.booking.findUniqueOrThrow.mockResolvedValue(booking);
     tx.paymongoCheckout.findUnique.mockResolvedValue(null);
     tx.payment.findFirst.mockResolvedValue(null);
@@ -46,6 +48,12 @@ describe('PayMongo booking payment workflow', () => {
   it('keeps checkout private to the owning customer', async () => {
     tx.booking.findFirst.mockResolvedValue(null);
     await expect(service.createCheckout('other-customer', booking.id)).rejects.toBeInstanceOf(NotFoundException);
+    expect(createTestCheckout).not.toHaveBeenCalled();
+  });
+
+  it('denies stale Driver-linked Customer access at the data boundary before provider work', async () => {
+    tx.userProfile.findUnique.mockResolvedValue({ role: UserRole.CUSTOMER, accountStatus: AccountStatus.ACTIVE, staff: { driver: {} } });
+    await expect(service.createCheckout(booking.customerUserId, booking.id)).rejects.toMatchObject({ status: 403 });
     expect(createTestCheckout).not.toHaveBeenCalled();
   });
 
@@ -82,6 +90,7 @@ describe('PayMongo booking payment workflow', () => {
     const digest = createHmac('sha256', 'whsk_test_example').update(`${timestamp}.`).update(payload).digest('hex');
     await service.acceptWebhook(`t=${timestamp},te=${digest},li=`, payload);
     expect(tx.payment.update).toHaveBeenCalledWith({ where: { id: payment.id }, data: expect.objectContaining({ paymentStatus: PaymentStatus.PAID }) });
+    expect(tx.payment.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ audits: { create: expect.objectContaining({ actorSource: 'SYSTEM' }) } }) }));
     expect(tx.assignmentRequest.create).toHaveBeenCalledWith({ data: { bookingId: booking.id, actorUserId: booking.customerUserId } });
     expect(assignments.process.mock.invocationCallOrder[0]).toBeGreaterThan(tx.assignmentRequest.create.mock.invocationCallOrder[0]!);
   });

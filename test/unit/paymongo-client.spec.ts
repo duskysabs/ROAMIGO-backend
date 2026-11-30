@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createTestCheckout, getVerifiedTestPayment, testSecretKey } from '../../src/payments/paymongo-client.js';
 
 describe('PayMongo test API boundary', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
   it('refuses a live key before contacting PayMongo', () => {
     vi.stubEnv('PAYMONGO_TEST_SECRET_KEY', 'sk_live_wrong_mode');
@@ -12,7 +12,7 @@ describe('PayMongo test API boundary', () => {
   it('sends the server-priced PHP amount in centavos and returns the hosted URL', async () => {
     vi.stubEnv('PAYMONGO_TEST_SECRET_KEY', 'sk_test_example');
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({
-      data: { id: 'cs_123', attributes: { checkout_url: 'https://checkout.paymongo.com/cs_123' } },
+      data: { id: 'cs_123', attributes: { livemode: false, checkout_url: 'https://checkout.paymongo.com/cs_123' } },
     }) });
     vi.stubGlobal('fetch', fetchMock);
     const result = await createTestCheckout({ bookingId: 'booking-id', amountCentavos: 120000,
@@ -36,5 +36,12 @@ describe('PayMongo test API boundary', () => {
       ] } },
     }) }));
     await expect(getVerifiedTestPayment('cs_123')).resolves.toEqual({ amountCentavos: 120000, currency: 'PHP' });
+  });
+  it('rejects checkout redirects outside the provider and refuses live responses', async () => {
+    vi.stubEnv('PAYMONGO_TEST_SECRET_KEY', 'sk_test_example');
+    for (const attributes of [{ livemode: false, checkout_url: 'https://foreign.example/cs_123' }, { livemode: true, checkout_url: 'https://checkout.paymongo.com/cs_123' }]) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: { id: 'cs_123', attributes } }) }));
+      await expect(createTestCheckout({ bookingId: 'booking', amountCentavos: 120000, successUrl: 'https://example.com/success', cancelUrl: 'https://example.com/cancel' })).rejects.toThrow('invalid checkout session');
+    }
   });
 });

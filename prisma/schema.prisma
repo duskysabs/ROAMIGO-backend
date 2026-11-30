@@ -722,16 +722,17 @@ model PaymongoWebhookEvent {
 model PaymentAudit {
   id            String        @id @default(uuid()) @db.Uuid @map("payment_audit_id")
   paymentId     String        @db.Uuid @map("payment_id")
-  actorUserId   String        @db.Uuid @map("actor_user_id")
+  actorUserId   String?       @db.Uuid @map("actor_user_id")
+  actorSource   String        @default("USER") @db.VarChar(10) @map("actor_source")
   action        String        @db.VarChar(20)
-  actorRole     UserRole      @map("actor_role")
+  actorRole     UserRole?     @map("actor_role")
   previousState PaymentStatus? @map("previous_state")
   nextState     PaymentStatus @map("next_state")
   reason        String        @db.VarChar(500)
   occurredAt    DateTime      @default(now()) @db.Timestamptz(3) @map("occurred_at")
 
   payment       Payment       @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  actor         UserProfile   @relation(fields: [actorUserId], references: [userId], onDelete: Restrict)
+  actor         UserProfile?  @relation(fields: [actorUserId], references: [userId], onDelete: Restrict)
 
   @@unique([paymentId, action])
   @@map("payment_audit")

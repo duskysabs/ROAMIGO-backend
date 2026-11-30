@@ -1,6 +1,6 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
-import { BookingSalesChannel, BookingStatus, PaymentChannel, PaymentMethod, PaymentStatus, UserRole } from '../generated/prisma/enums.js';
+import { AccountStatus, BookingSalesChannel, BookingStatus, PaymentChannel, PaymentMethod, PaymentStatus, UserRole } from '../generated/prisma/enums.js';
 import { assertBookingTransition } from '../bookings/booking-transition.policy.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AssignmentsService } from '../assignments/assignments.service.js';
@@ -15,9 +15,14 @@ export class PaymongoService {
 
   async createCheckout(customerUserId: string, bookingId: string) {
     testSecretKey();
-    const successUrl = this.configuredUrl('PAYMONGO_TEST_SUCCESS_URL');
-    const cancelUrl = this.configuredUrl('PAYMONGO_TEST_CANCEL_URL');
+    if (!process.env.PAYMONGO_TEST_WEBHOOK_SECRET?.trim()) throw new ServiceUnavailableException('PayMongo test webhook is not configured');
+    const successUrl = this.returnUrl('PAYMONGO_TEST_SUCCESS_URL', bookingId);
+    const cancelUrl = this.returnUrl('PAYMONGO_TEST_CANCEL_URL', bookingId);
     const reserved = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT user_id FROM public.user_profile WHERE user_id = ${customerUserId}::uuid FOR NO KEY UPDATE`;
+      await tx.$queryRaw`SELECT staff_id FROM public.staff WHERE user_id = ${customerUserId}::uuid FOR UPDATE`;
+      const actor = await tx.userProfile.findUnique({ where: { userId: customerUserId }, include: { staff: { include: { driver: true } } } });
+      if (!actor || actor.role !== UserRole.CUSTOMER || actor.accountStatus !== AccountStatus.ACTIVE || actor.staff?.driver) throw new ForbiddenException('An active Customer account is required');
       await this.lockBooking(tx, bookingId);
       const booking = await tx.booking.findFirst({ where: { id: bookingId, customerUserId }, select: {
         id: true, bookingStatus: true, salesChannel: true, finalQuotedPrice: true,
@@ -31,13 +36,13 @@ export class PaymongoService {
       }
       if (existing) throw new ConflictException('PayMongo checkout is being prepared; contact support if this persists');
       const priorPayment = await tx.payment.findFirst({ where: {
-        bookingId, paymentStatus: { in: [PaymentStatus.PENDING, PaymentStatus.PAID] },
+        bookingId, OR: [{ paymentStatus: { in: [PaymentStatus.PENDING, PaymentStatus.PAID, PaymentStatus.CONFIRMED, PaymentStatus.REFUNDED] } }, { paidAt: { not: null } }],
       }, select: { id: true } });
       if (priorPayment) throw new ConflictException('Booking already has an active payment');
-      if (!booking.finalQuotedPrice.greaterThan(0)) throw new BadRequestException('Booking quote must be positive');
+      if (!booking.finalQuotedPrice.greaterThan(0) || !Number.isSafeInteger(booking.finalQuotedPrice.times(100).toNumber())) throw new BadRequestException('Booking quote cannot be charged');
       await tx.paymongoCheckout.create({ data: { bookingId } });
       return { existing: null, booking };
-    });
+    }, { timeout: 15_000 });
     if (reserved.existing) return reserved.existing;
     const amountCentavos = reserved.booking!.finalQuotedPrice.times(100).toNumber();
     if (!Number.isSafeInteger(amountCentavos)) throw new BadRequestException('Booking quote cannot be charged');
@@ -55,7 +60,7 @@ export class PaymongoService {
     await this.prisma.$transaction(async (tx) => {
       await this.lockBooking(tx, bookingId);
       const booking = await tx.booking.findUniqueOrThrow({ where: { id: bookingId } });
-      if (booking.bookingStatus !== BookingStatus.AWAITING_PAYMENT || !booking.finalQuotedPrice.equals(reserved.booking!.finalQuotedPrice)) {
+      if (booking.salesChannel !== BookingSalesChannel.ONLINE || booking.bookingStatus !== BookingStatus.AWAITING_PAYMENT || !booking.finalQuotedPrice.equals(reserved.booking!.finalQuotedPrice)) {
         throw new ConflictException('Booking changed while checkout was being prepared; contact support');
       }
       await tx.payment.create({ data: {
@@ -66,7 +71,7 @@ export class PaymongoService {
           action: 'RECORDED', nextState: PaymentStatus.PENDING, reason: 'PayMongo test checkout created' } },
       } });
       await tx.paymongoCheckout.update({ where: { bookingId }, data: session });
-    });
+    }, { timeout: 15_000 });
     return session;
   }
 
@@ -100,6 +105,7 @@ export class PaymongoService {
         provider: 'paymongo:test', providerReference: sessionId,
       } }, include: { booking: true } });
       if (!payment || payment.bookingId !== checkout.bookingId) throw new ServiceUnavailableException('PayMongo payment is not yet recorded');
+      if (payment.paymentChannel !== PaymentChannel.ONLINE || payment.booking.salesChannel !== BookingSalesChannel.ONLINE) throw new ConflictException('PayMongo payment channel does not match the online booking');
       if (confirmed.currency !== 'PHP' || confirmed.amountCentavos !== payment.amount.times(100).toNumber() || !payment.amount.equals(payment.booking.finalQuotedPrice)) {
         throw new ConflictException('PayMongo paid amount does not match the booking quote');
       }
@@ -109,7 +115,7 @@ export class PaymongoService {
       const assign = payment.booking.bookingStatus === BookingStatus.AWAITING_PAYMENT;
       await tx.payment.update({ where: { id: payment.id }, data: {
         paymentStatus: PaymentStatus.PAID, paidAt: new Date(),
-        audits: { create: { actorUserId: payment.booking.customerUserId, actorRole: UserRole.CUSTOMER,
+        audits: { create: { actorSource: 'SYSTEM',
           action: 'DECIDED', previousState: PaymentStatus.PENDING, nextState: PaymentStatus.PAID,
           reason: assign ? 'PayMongo test payment independently verified' : 'PayMongo test payment received after booking state changed; staff review needed' } },
       } });
@@ -122,7 +128,7 @@ export class PaymongoService {
       } });
       await tx.assignmentRequest.create({ data: { bookingId: checkout.bookingId, actorUserId: payment.booking.customerUserId } });
       return checkout.bookingId;
-    });
+    }, { timeout: 15_000 });
     if (bookingId) await this.assignments.process(bookingId);
     return { received: true };
   }
@@ -134,6 +140,12 @@ export class PaymongoService {
       if (url.protocol === 'https:' || (url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) return url.toString();
     } catch { /* missing or malformed configuration */ }
     throw new ServiceUnavailableException(`${name} is not configured with a valid URL`);
+  }
+
+  private returnUrl(name: string, bookingId: string) {
+    const url = new URL(this.configuredUrl(name));
+    url.searchParams.set('bookingId', bookingId);
+    return url.toString();
   }
 
   private async lockBooking(tx: Prisma.TransactionClient, bookingId: string) {

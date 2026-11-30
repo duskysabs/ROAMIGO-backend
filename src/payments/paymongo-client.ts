@@ -36,7 +36,7 @@ async function paymongoRequest(path: string, init: RequestInit) {
 }
 
 export async function createTestCheckout(input: { bookingId: string; amountCentavos: number; successUrl: string; cancelUrl: string }) {
-  const methods = (process.env.PAYMONGO_TEST_PAYMENT_METHODS ?? 'card,gcash,paymaya').split(',').map((method) => method.trim());
+  const methods = (process.env.PAYMONGO_TEST_PAYMENT_METHODS ?? 'card').split(',').map((method) => method.trim());
   if (!methods.length || methods.some((method) => !['card', 'gcash', 'paymaya'].includes(method)) || new Set(methods).size !== methods.length) {
     throw new ServiceUnavailableException('PAYMONGO_TEST_PAYMENT_METHODS has an invalid value');
   }
@@ -53,10 +53,15 @@ export async function createTestCheckout(input: { bookingId: string; amountCenta
   });
   const id = result.data?.id;
   const url = result.data?.attributes?.checkout_url;
-  if (typeof id !== 'string' || !/^cs_[A-Za-z0-9]+$/.test(id) || typeof url !== 'string' || !url.startsWith('https://')) {
+  let allowedUrl = false;
+  try {
+    const parsed = new URL(typeof url === 'string' ? url : '');
+    allowedUrl = parsed.protocol === 'https:' && parsed.hostname === 'checkout.paymongo.com' && !parsed.username && !parsed.password && !parsed.port;
+  } catch { /* Reject malformed provider URLs. */ }
+  if (typeof id !== 'string' || !/^cs_[A-Za-z0-9]+$/.test(id) || result.data?.attributes?.livemode !== false || !allowedUrl) {
     throw new BadGatewayException('PayMongo test API returned an invalid checkout session');
   }
-  return { sessionId: id, checkoutUrl: url };
+  return { sessionId: id, checkoutUrl: url as string };
 }
 
 export async function getVerifiedTestPayment(sessionId: string): Promise<{ amountCentavos: number; currency: string }> {

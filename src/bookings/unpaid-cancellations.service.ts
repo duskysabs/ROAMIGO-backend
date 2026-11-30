@@ -37,6 +37,8 @@ export class UnpaidCancellationsService {
       if (booking.bookingStatus !== BookingStatus.AWAITING_PAYMENT) {
         throw withBookingAttemptStates(new ConflictException('Only an unpaid booking awaiting payment can use this cancellation path'), booking.bookingStatus, BookingStatus.CANCELLED);
       }
+      const checkout = await tx.paymongoCheckout.findUnique({ where: { bookingId }, select: { bookingId: true } });
+      if (checkout) throw new ConflictException('An online checkout exists. Resolve it through payment support before cancelling this booking');
       const paid = await tx.payment.findFirst({ where: { bookingId, OR: [
         { paymentStatus: { in: [PaymentStatus.PAID, PaymentStatus.CONFIRMED, PaymentStatus.REFUNDED] } }, { paidAt: { not: null } },
       ] }, select: { id: true } });

@@ -13,6 +13,7 @@ import { PaymongoService } from './paymongo.service.js';
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService, private readonly paymongo: PaymongoService) {}
 
+  @AuditBookingCommand({ command: 'ONLINE_CHECKOUT', subject: 'BOOKING', reference: { source: 'params', key: 'bookingId' } })
   @Post('bookings/:bookingId/payments/paymongo/checkout')
   @Roles(UserRole.CUSTOMER)
   checkout(@Req() request: AuthenticatedRequest, @Param('bookingId', ParseUUIDPipe) bookingId: string, @Body() body?: Record<string, unknown>) {

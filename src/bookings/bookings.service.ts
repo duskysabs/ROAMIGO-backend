@@ -653,6 +653,7 @@ export class BookingsService {
         latitude: stop.latitude.toString(),
         longitude: stop.longitude.toString(),
       })),
+      salesChannel: booking.salesChannel,
       outsourcedDetails: booking.outsourcedDetails
         ? {
             version: booking.outsourcedDetails.version,
