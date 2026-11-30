@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "ac4475a4-eafd-54cc-a388-6ae59057bf73",
     "name": "ROAMIGO: Complete Backend API",
-    "description": "All 90 declared NestJS endpoints, including PayMongo test checkout and webhook. Import the matching blank environment. Start with reads and missing-auth checks; enable writes only for isolated test fixtures. Select one scenario at a time. See README and all-endpoints-coverage.md. API requests have not been executed.",
+    "description": "All 95 declared NestJS endpoints, including health, dashboard, PayMongo test checkout and webhook. Import the matching blank environment. Start with reads and missing-auth checks; enable writes only for isolated test fixtures. Select one scenario at a time. See README and all-endpoints-coverage.md. API requests have not been executed.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -11783,6 +11783,31 @@
             },
             "description": "Requires a stored unpaid test checkout. This closes the provider checkout and records expiry; use only disposable synthetic fixtures. No request was executed."
           }
+        }
+      ]
+    },
+    {
+      "name": "20 Health and staff dashboard",
+      "item": [
+        {
+          "name": "Liveness",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Live', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('ok'); });"] } }],
+          "request": { "method": "GET", "auth": { "type": "noauth" }, "header": [], "url": "{{baseUrl}}/health/live", "description": "Process liveness; does not query the database." }
+        },
+        {
+          "name": "Readiness",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Ready or safely unavailable', () => pm.expect([200,503]).to.include(pm.response.code));"] } }],
+          "request": { "method": "GET", "auth": { "type": "noauth" }, "header": [], "url": "{{baseUrl}}/health/ready", "description": "Database and schema readiness without exposing provider details." }
+        },
+        {
+          "name": "Staff dashboard summary",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Dashboard summary', () => { pm.response.to.have.status(200); const body=pm.response.json(); pm.expect(body).to.have.keys('asOf','bookings','accounting','overdueUnpaid','assignments'); });"] } }],
+          "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] }, "header": [], "url": "{{baseUrl}}/staff/dashboard/summary?limit=10", "description": "Bounded operational snapshot for active non-Driver Staff and Administrators." }
+        },
+        {
+          "name": "Missing auth: staff dashboard summary",
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Authentication required', () => pm.response.to.have.status(401));"] } }],
+          "request": { "method": "GET", "auth": { "type": "noauth" }, "header": [], "url": "{{baseUrl}}/staff/dashboard/summary", "description": "Protected endpoint denial check." }
         }
       ]
     }

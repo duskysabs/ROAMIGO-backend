@@ -110,6 +110,10 @@ production application identity for testing.
 HTTP tests are separate; this database suite does not prove hosted Supabase
 authorization, real provider delivery or deployment behavior.
 
+The `postgres-integration` CI job follows the same sequence against a fresh
+ephemeral PostgreSQL 17 service. It is separate from database-free HTTP tests;
+the safety checks remain enabled and no shared or hosted database is used.
+
 ## Non-production migration preflight
 
 Follow the existing squashed-baseline reconciliation runbook first. Do not

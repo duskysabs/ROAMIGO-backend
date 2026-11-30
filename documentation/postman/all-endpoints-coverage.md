@@ -2,7 +2,7 @@
 
 Original inventory source: 98fee6570219a9788286a318baadd32895453fbe (dev), with later booking-channel, cancellation, master-data, and notification extensions listed below. Inventory is derived from controller classes, method decorators, guards and HTTP status overrides. All controllers are mounted by AppModule or its imported modules.
 
-90 unique method/path combinations, 202 requests, 80 per-endpoint missing-auth checks across the original table and extensions. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
+95 unique method/path combinations, 206 requests, 81 per-endpoint missing-auth checks across the original table and extensions. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
 
 | Method | Endpoint | Primary request folder | Access | Source |
 | --- | --- | --- | --- | --- |
@@ -78,6 +78,13 @@ Original inventory source: 98fee6570219a9788286a318baadd32895453fbe (dev), with 
 | GET | /user-profiles | 02 Profiles and catalogs | ADMIN | [src/user-profiles/user-profiles.controller.ts](https://github.com/duskysabs/ROAMIGO-backend/blob/98fee6570219a9788286a318baadd32895453fbe/src/user-profiles/user-profiles.controller.ts#L58) |
 
 ## Cases beyond one request per endpoint
+
+### Health and dashboard extension (#102)
+
+`GET /health/live` and `GET /health/ready` are public probes with response
+assertions. `GET /staff/dashboard/summary` has an authorized Staff request and
+a missing-auth assertion. Dashboard definitions are documented in
+`../api/dashboard-summary.md`.
 
 Role logins, customer onboarding, signup for a scratch employee, reversible readiness changes, submission replay, review alternatives, missing authentication for every protected endpoint, ownership denials and invalid DTO/state inputs are separate requests. Terminal alternatives deliberately require distinct records/scenarios.
 

@@ -9,12 +9,15 @@ ROAMIGO has the following automated levels:
 - Unit tests isolate services, guards, controllers, and business rules with
   mocks.
 - HTTP-level tests start a NestJS application and use Supertest while mocking
-  external and persistence boundaries.
+  external and persistence boundaries. Their explicit test-only mode skips the
+  startup database probe only when `NODE_ENV=test`; runtime startup remains strict.
 
-A dedicated, opt-in local Postgres suite now covers manual-payment approval,
+A dedicated, guarded Postgres suite covers manual-payment approval,
 durable assignment requests and schedule constraints. See the
 [database test runbook](./manual-payments-postgres.md). It has not been run in
-this change. It does not replace the broader integration requirements below.
+this change. CI runs it against a fresh PostgreSQL service, while local runs
+still require the explicit opt-in and `_test` database safeguards. It does not
+replace hosted-environment verification.
 
 ```text
 test/

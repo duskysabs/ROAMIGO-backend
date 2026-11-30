@@ -19,6 +19,8 @@ import { DriverModule } from './driver/driver.module.js';
 import { VehicleTypesModule } from './vehicle-types/vehicle-types.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { BookingCommandAuditModule } from './booking-audit/booking-command-audit.module.js';
+import { HealthModule } from './health/health.module.js';
+import { DashboardModule } from './dashboard/dashboard.module.js';
 
 // export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -50,6 +52,8 @@ import { BookingCommandAuditModule } from './booking-audit/booking-command-audit
     VehicleTypesModule,
     NotificationsModule,
     BookingCommandAuditModule,
+    HealthModule,
+    DashboardModule,
   ],
   controllers: [AppController],
   providers: [AppService],
