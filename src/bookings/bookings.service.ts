@@ -372,7 +372,7 @@ export class BookingsService {
             'Quote is expired, consumed, or unavailable',
           );
         }
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(190016)`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(190016)::text`;
         const policy = await tx.paymentPolicy.findFirst({ where: { isActive: true } });
         const submittedAt = new Date();
         const deadline = policy ? {

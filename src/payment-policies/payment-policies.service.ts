@@ -19,7 +19,7 @@ export class PaymentPoliciesService {
     if ((dto.lateBookingMode === 'REJECT' && dto.graceMinutes !== 0) || (dto.lateBookingMode === 'GRACE' && dto.graceMinutes < 1)) throw new BadRequestException('Use zero grace for rejection or a positive grace period');
     return this.prisma.$transaction(async tx => {
       await requireMasterDataAdmin(tx, actorUserId);
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(190016)`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(190016)::text`;
       const current = await tx.paymentPolicy.findFirst({ where: { isActive: true } });
       if ((current?.id ?? null) !== dto.expectedActiveId) throw new ConflictException('The active payment policy changed. Refresh and review it again.');
       if (current) {

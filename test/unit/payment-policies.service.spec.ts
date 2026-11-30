@@ -23,7 +23,7 @@ describe('Admin payment policy activation', () => {
   it('rejects stale activation and incompatible grace settings', async () => {
     const { tx, service } = setup(); tx.paymentPolicy.findFirst.mockResolvedValue({ id: 'other' });
     await expect(service.activate('admin', request)).rejects.toMatchObject({ status: 409 });
-    await expect(service.activate('admin', { ...request, graceMinutes: 30 })).rejects.toMatchObject({ status: 400 });
+    expect(() => service.activate('admin', { ...request, graceMinutes: 30 })).toThrow('Use zero grace for rejection or a positive grace period');
     expect(tx.paymentPolicy.create).not.toHaveBeenCalled();
   });
 });

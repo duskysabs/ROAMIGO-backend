@@ -73,8 +73,30 @@ invent a default cutoff or change historical bookings.
 
 ## Verification
 
-Source/diff review only. Tests, lint, build, client generation, migration
-application, PostgreSQL and browser checks are NOT RUN for this slice.
+Verified November 30, 2026: user-run 24 focused unit tests, five HTTP tests,
+client generation, lint and build passed. Frontend user-run 12 tests, lint and
+build passed. The synchronous grace-validation assertion was corrected before
+its passing rerun.
+
+The first PostgreSQL run found advisory-lock result deserialization failures.
+The lock queries now cast PostgreSQL void results to text without changing their
+locking behavior. The corrected backend passed all 24 focused unit tests, lint
+and build. A new disposable local database applied all 17 migrations on this
+branch and passed all 28 integration tests, including activation concurrency,
+audit rollback and immutable snapshots. The existing pg concurrent-query
+deprecation warning remains nonfatal. This branch does not include the separate
+expiry migration from PR #93; its eventual combined baseline needs reconciliation.
+
+Live local browser verification passed: Admin confirmation/back action,
+activation, active/history tables and subsequent policy replacement. An explicitly
+seeded Customer booking used the production deadline calculator and retained its
+three-day June 29, 2099 16:30 Asia/Manila deadline after a four-day policy was
+activated. The Customer page displayed that original deadline. Stored records
+confirmed one active policy, unchanged booking policy ID/deadline and one
+activation/retirement audit pair for the original version. The browser fixture
+does not itself prove public booking submission; that integration is covered by
+the unit submission snapshot case and PostgreSQL submission regression.
+No hosted database or deployment changed; automatic cancellation remains disabled.
 
 ```bash
 npx prisma generate --config prisma7.config.ts
