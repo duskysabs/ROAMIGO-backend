@@ -61,3 +61,40 @@ Provider references: [Hosted Checkout](https://docs.paymongo.com/docs/payment-ch
 [signature setup](https://docs.paymongo.com/docs/developer-tools-webhook-setup-management),
 [idempotent requests](https://docs.paymongo.com/reference/idempotent-requests).
 The existing v1 adapter remains in use; the provider currently supports v1 and v2.
+
+## User-run checks for the reconciled draft
+
+From `work/issue65-unpaid-cancellation` on `codex/paymongo-test-checkout`, generate
+the revised client and verify provider parsing/signatures, payment/cancellation
+regressions and HTTP access, then lint/build:
+
+```bash
+npx prisma generate --config prisma7.config.ts
+npm test -- test/unit/paymongo*.spec.ts test/unit/payments.service.spec.ts test/unit/unpaid-cancellations.service.spec.ts
+npm run test:e2e -- test/e2e/payments.e2e-spec.ts test/e2e/unpaid-cancellations.e2e-spec.ts
+npm run lint
+npm run build
+```
+
+Provider unit/HTTP tests use synthetic stubs and require no real PayMongo key.
+The new database case also stubs provider HTTP; use a fresh disposable local
+database following `documentation/testing/manual-payments-postgres.md` to verify
+the migration chain, transactional payment and event replay. Do not interpret it
+as an actual PayMongo sandbox checkout or webhook delivery result.
+
+For real provider testing, privately configure the ignored root backend `.env`:
+
+```dotenv
+PAYMONGO_TEST_SECRET_KEY=<your test secret starting with sk_test_>
+PAYMONGO_TEST_WEBHOOK_SECRET=<the registered test endpoint signing secret>
+PAYMONGO_TEST_SUCCESS_URL=http://localhost:3000/payments/paymongo/return
+PAYMONGO_TEST_CANCEL_URL=http://localhost:3000/payments/paymongo/return
+PAYMONGO_TEST_PAYMENT_METHODS=card
+```
+
+Use the frontend's actual port in both return URLs. They are browser destinations,
+not the webhook endpoint. Register the signed test event at the approved public
+HTTPS backend `/webhooks/paymongo/test` endpoint only after this draft's backend
+is available there. No live key is accepted. Keep the frontend flag disabled
+until that setup is complete, then enable `PAYMONGO_TEST_UI_ENABLED=true` in its
+ignored server environment for the rehearsal.
