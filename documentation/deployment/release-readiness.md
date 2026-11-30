@@ -1,6 +1,6 @@
 # Release readiness
 
-Reviewed November 30, 2026 against backend `dev` f32d6cf and frontend
+Reviewed November 30, 2026 against backend `dev` 2f68bd8 and frontend
 `development` 1840568. Working requirements baseline: Capstone Documentation
 (3).pdf and [requirement matrix](../testing/capstone-release-matrix.md).
 
@@ -15,7 +15,7 @@ current delivery order and release gates.
 | --- | --- | --- |
 | Customer and operator bookings | Trusted online and face-to-face API paths, quote ownership and server pricing | Hosted complete journeys and service-area policy validation |
 | Review coordination | Backend #84/#85/#87 and frontend #28/#31: serialized commands, versioned consent, claims and Admin recovery; browser and database verification | Original request/failure history and explicit close/expiry outcomes under #18 |
-| Payments | Backend #67 and frontend #32: actual test-card checkout, signed webhook, truthful return and duplicate-safe allocation; manual full-payment path also exists | Provider reconciliation, expiry/cancellation, deadlines, balance policy and paid aftercare |
+| Payments | Backend #67 and frontend #32: actual test-card checkout, signed webhook, truthful return and duplicate-safe allocation; #91 adds operator reconciliation of known paid sessions; manual full-payment path also exists | Unknown-session recovery, provider expiry/cancellation, deadlines, balance policy and paid aftercare |
 | Admin pricing | Backend #78 and frontend #23: confirmed atomic switch, active/history tables, browser switch/restoration and immutable audit | Deterministic fallback is not RFR acceptance |
 | Driver execution | Owned backend trip APIs, dispatch/recovery and completion holds | Dedicated Driver interface and end-to-end operational acceptance |
 | Fleet and Accounting | Core live APIs and selected connected operational queues | Some frontend sections still use fixtures; maintenance and turnaround release remain |
@@ -27,6 +27,12 @@ sandbox checkout recorded one PHP 1,200.00 payment, event, SYSTEM paid audit,
 assignment request and assignment. Signed replay produced no duplicate effects.
 The temporary webhook was disabled and its restricted tunnel stopped.
 
+Subsequent reconciliation delivery (#91): user-run 22 focused unit tests, 13
+payment HTTP tests, lint/build passed. A new local database applied all 16
+migrations and passed 27 PostgreSQL tests, including audit rollback and delayed
+webhook/reconciliation concurrency. Provider HTTP was stubbed for these database
+checks. The support command has not been verified against the actual provider.
+
 These are local and sandbox results. No hosted application migration, live
 payment activation, backup restore or production load acceptance is established.
 
@@ -34,8 +40,8 @@ payment activation, backup restore or production load acceptance is established.
 
 1. Reconcile issues and requirement evidence. Close only scoped completed issues;
    keep parents #16/#18/#20/#21 open until their remaining criteria are satisfied.
-2. Complete payment recovery under #16. Reconcile known provider sessions without
-   trusting client amounts or redirects; safely handle uncertain results,
+2. Complete payment recovery under #16. Known paid-session reconciliation is
+   merged in #91; verify it against the provider and safely handle unknown sessions,
    cancellation/expiry races, late payment and duplicate processing. Preserve
    evidence and require authorized operators for support commands.
 3. Implement the Driver interface on existing owned APIs. Verify assignment

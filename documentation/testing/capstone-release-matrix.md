@@ -15,6 +15,11 @@ Combined checks passed 466 backend unit, 112 HTTP and 27 PostgreSQL tests with
 15 fresh local migrations, plus 42 frontend tests and both lint/build checks.
 No hosted deployment or live-payment acceptance is claimed.
 
+Subsequent merged PR #91 adds known paid-session reconciliation. Its focused
+22 unit and 13 HTTP tests, lint/build passed; a fresh local database applied 16
+migrations and passed 27 integration tests using stubbed provider HTTP. Actual
+provider verification of the support command remains pending.
+
 ## Original matrix baseline
 
 Reviewed: November 29, 2026. Working source: user-supplied ROAMIGO Capstone
