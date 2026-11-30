@@ -23,6 +23,7 @@ describe('PayMongo booking payment workflow', () => {
     paymongoCheckout: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
     paymongoWebhookEvent: { findUnique: vi.fn(), create: vi.fn() },
     payment: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
+    paymentAudit: { findUnique: vi.fn(), create: vi.fn() },
     bookingTransition: { create: vi.fn() }, assignmentRequest: { create: vi.fn() },
   };
   const prisma = { ...tx, $transaction: vi.fn((fn: (client: typeof tx) => unknown) => fn(tx)) };
@@ -41,6 +42,7 @@ describe('PayMongo booking payment workflow', () => {
     tx.payment.findFirst.mockResolvedValue(null);
     tx.paymongoWebhookEvent.findUnique.mockResolvedValue(null);
     tx.payment.findUnique.mockResolvedValue(payment);
+    tx.paymentAudit.findUnique.mockResolvedValue(null);
     vi.mocked(createTestCheckout).mockResolvedValue({ sessionId: 'cs_123', checkoutUrl: 'https://checkout.paymongo.com/cs_123' });
     vi.mocked(getVerifiedTestPayment).mockResolvedValue({ amountCentavos: 120000, currency: 'PHP' });
   });
@@ -49,6 +51,75 @@ describe('PayMongo booking payment workflow', () => {
     tx.booking.findFirst.mockResolvedValue(null);
     await expect(service.createCheckout('other-customer', booking.id)).rejects.toBeInstanceOf(NotFoundException);
     expect(createTestCheckout).not.toHaveBeenCalled();
+  });
+
+  it('denies ineligible reconciliation before provider work', async () => {
+    for (const actor of [null, { role: UserRole.CUSTOMER, accountStatus: AccountStatus.ACTIVE },
+      { role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: { driver: {} } },
+      { role: UserRole.STAFF, accountStatus: AccountStatus.ACTIVE, staff: { employmentStatus: 'INACTIVE' } }]) {
+      tx.userProfile.findUnique.mockResolvedValue(actor);
+      await expect(service.reconcile('operator', booking.id, 'Missing callback')).rejects.toMatchObject({ status: 403 });
+    }
+    expect(getVerifiedTestPayment).not.toHaveBeenCalled();
+  });
+
+  it('reconciles a stored paid checkout with separate operator and SYSTEM evidence', async () => {
+    tx.userProfile.findUnique.mockResolvedValue({ role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: null });
+    tx.paymongoCheckout.findUnique.mockResolvedValue({ bookingId: booking.id, sessionId: 'cs_123' });
+    await expect(service.reconcile('operator', booking.id, ' Missing callback ')).resolves.toEqual({ reconciled: true });
+    expect(getVerifiedTestPayment).toHaveBeenCalledWith('cs_123');
+    expect(tx.paymentAudit.create).toHaveBeenCalledWith({ data: expect.objectContaining({ actorUserId: 'operator', actorSource: 'USER', action: 'RECONCILED', reason: 'Missing callback' }) });
+    expect(tx.payment.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ audits: { create: expect.objectContaining({ actorSource: 'SYSTEM' }) } }) }));
+    expect(tx.paymongoWebhookEvent.create).not.toHaveBeenCalled();
+    expect(tx.assignmentRequest.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not invent a session for an ambiguous preparation', async () => {
+    tx.userProfile.findUnique.mockResolvedValue({ role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: null });
+    tx.paymongoCheckout.findUnique.mockResolvedValue({ bookingId: booking.id, sessionId: null });
+    await expect(service.reconcile('operator', booking.id, 'Missing callback')).rejects.toMatchObject({ status: 409 });
+    expect(getVerifiedTestPayment).not.toHaveBeenCalled();
+    expect(createTestCheckout).not.toHaveBeenCalled();
+  });
+
+  it('rechecks operator eligibility after provider retrieval', async () => {
+    tx.userProfile.findUnique.mockResolvedValueOnce({ role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: null }).mockResolvedValueOnce(null);
+    tx.paymongoCheckout.findUnique.mockResolvedValue({ bookingId: booking.id, sessionId: 'cs_123' });
+    await expect(service.reconcile('operator', booking.id, 'Missing callback')).rejects.toMatchObject({ status: 403 });
+    expect(tx.payment.update).not.toHaveBeenCalled();
+    expect(tx.paymentAudit.create).not.toHaveBeenCalled();
+  });
+
+  it('refuses unverified or mismatched reconciliation without posting evidence', async () => {
+    tx.userProfile.findUnique.mockResolvedValue({ role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: null });
+    tx.paymongoCheckout.findUnique.mockResolvedValue({ bookingId: booking.id, sessionId: 'cs_123' });
+    vi.mocked(getVerifiedTestPayment).mockRejectedValueOnce(new Error('Provider unavailable'));
+    await expect(service.reconcile('operator', booking.id, 'Missing callback')).rejects.toThrow('Provider unavailable');
+    vi.mocked(getVerifiedTestPayment).mockResolvedValueOnce({ amountCentavos: 1, currency: 'PHP' });
+    await expect(service.reconcile('operator', booking.id, 'Missing callback')).rejects.toMatchObject({ status: 409 });
+    expect(tx.payment.update).not.toHaveBeenCalled();
+    expect(tx.paymentAudit.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps reconciliation retries free of duplicate audits and handoffs', async () => {
+    tx.userProfile.findUnique.mockResolvedValue({ role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: null });
+    tx.paymongoCheckout.findUnique.mockResolvedValue({ bookingId: booking.id, sessionId: 'cs_123' });
+    tx.payment.findUnique.mockResolvedValue({ ...payment, paymentStatus: PaymentStatus.PAID });
+    tx.paymentAudit.findUnique.mockResolvedValue({ action: 'RECONCILED' });
+    await service.reconcile('operator', booking.id, 'Repeated recovery');
+    expect(tx.paymentAudit.create).not.toHaveBeenCalled();
+    expect(tx.payment.update).not.toHaveBeenCalled();
+    expect(assignments.process).not.toHaveBeenCalled();
+  });
+
+  it('preserves late payment for review without assigning a resolved booking', async () => {
+    tx.userProfile.findUnique.mockResolvedValue({ role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: null });
+    tx.paymongoCheckout.findUnique.mockResolvedValue({ bookingId: booking.id, sessionId: 'cs_123' });
+    tx.payment.findUnique.mockResolvedValue({ ...payment, booking: { ...booking, bookingStatus: BookingStatus.CANCELLED } });
+    await service.reconcile('operator', booking.id, 'Late callback review');
+    expect(tx.payment.update).toHaveBeenCalled();
+    expect(tx.booking.update).not.toHaveBeenCalled();
+    expect(tx.assignmentRequest.create).not.toHaveBeenCalled();
   });
 
   it('denies stale Driver-linked Customer access at the data boundary before provider work', async () => {

@@ -44,7 +44,7 @@ describe('Rejected booking command audit', () => {
         count++;
       }
     }
-    expect(count).toBe(23);
+    expect(count).toBe(24);
   });
 
   it('records safe state evidence without serializing private exception detail', async () => {
