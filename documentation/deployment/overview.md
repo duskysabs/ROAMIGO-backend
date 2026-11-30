@@ -41,3 +41,7 @@ claim that hosting settings or production recovery have been verified.
   Driver execution and recovery journeys appropriate to the release scope.
 - Record the exact deployed versions, checks, known gaps and acceptance owner.
   Full operational and capstone acceptance require the remaining release gates.
+
+## Normal local startup
+
+See [local development](local-development.md) for root environment setup, explicit migration commands and startup compatibility checks.
