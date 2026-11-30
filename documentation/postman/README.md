@@ -16,7 +16,7 @@ leave login credentials blank; the identity requests capture the user IDs.
 Never commit populated environments or tokens. These exports contain no secrets
 and do not import the backend `.env` file.
 
-The suite contains 80 current endpoints, 183 request templates and 71 individual
+The suite contains 85 current endpoints, 192 request templates and 75 individual
 missing-auth checks. [The coverage inventory](all-endpoints-coverage.md) maps each
 endpoint to its controller and request folder. Assertions check exact HTTP codes,
 response shapes, ownership, payment states and Driver transitions. This is
@@ -27,6 +27,13 @@ unread count. It captures `notificationId` from the first unread result when one
 exists. Its mark-read requests require `runWrites=true`; marking one also
 requires a captured notification ID. Folder `14` includes missing-auth checks
 for all four inbox endpoints.
+
+Folder `19 PayMongo test checkout` starts a test checkout only when
+`scenario=paymongo` and `runWrites=true`, using a customer-owned online booking.
+It captures the hosted URL but does not pay or confirm the booking. Its unsigned
+webhook denial check runs only when `paymongoWebhookConfigured=true`; keep the
+webhook signing secret on the backend. A real signed webhook requires a PayMongo
+test-mode delivery. Folder `14` checks that checkout creation requires a token.
 
 ### First run
 

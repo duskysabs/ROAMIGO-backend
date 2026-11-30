@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "ac4475a4-eafd-54cc-a388-6ae59057bf73",
     "name": "ROAMIGO: Complete Backend API",
-    "description": "All 83 declared NestJS endpoints, including Notification Inbox. Import the matching blank environment. Start with reads and missing-auth checks; enable writes only for isolated test fixtures. Select one scenario at a time. See README and all-endpoints-coverage.md. API requests have not been executed.",
+    "description": "All 82 declared NestJS endpoints, including PayMongo test checkout and webhook. Import the matching blank environment. Start with reads and missing-auth checks; enable writes only for isolated test fixtures. Select one scenario at a time. See README and all-endpoints-coverage.md. API requests have not been executed.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -5031,15 +5031,6 @@
                   "}"
                 ]
               }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code === 200) pm.collectionVariables.set('reviewClaimVersion', pm.response.json().reviewClaim?.version ?? 0);"
-                ]
-              }
             }
           ],
           "request": {
@@ -5992,15 +5983,6 @@
                   "  const reviewOffer = pm.response.json().outsourcedDetails;",
                   "  pm.collectionVariables.set('reviewExpectedVersion', reviewOffer ? reviewOffer.version : 0);",
                   "}"
-                ]
-              }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code === 200) pm.collectionVariables.set('reviewClaimVersion', pm.response.json().reviewClaim?.version ?? 0);"
                 ]
               }
             }
@@ -9664,6 +9646,39 @@
             "url": "{{baseUrl}}/notifications/read-all",
             "description": "Notification inbox API. Requires an active profile unless this is a missing-auth check."
           }
+        },
+        {
+          "id": "7c704cbf-e0d4-587f-aa72-165424625e22",
+          "name": "No token: POST /bookings/:bookingId/payments/paymongo/checkout",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.expect(pm.response.code).to.eql(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": "{{baseUrl}}/bookings/00000000-0000-4000-8000-000000000101/payments/paymongo/checkout",
+            "description": "Customer authentication is required before checkout creation."
+          }
         }
       ]
     },
@@ -10944,6 +10959,111 @@
             "header": [],
             "url": "{{baseUrl}}/notifications/read-all",
             "description": "Notification inbox API. Requires an active profile unless this is a missing-auth check."
+          }
+        }
+      ]
+    },
+    {
+      "name": "19 PayMongo test checkout",
+      "item": [
+        {
+          "id": "5e855b24-9d9f-5a88-bde5-bf7a5630d688",
+          "name": "POST /bookings/:bookingId/payments/paymongo/checkout",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl')) pm.execution.skipRequest();",
+                  "if (!pm.environment.get('customerToken')) pm.execution.skipRequest();",
+                  "if (!pm.environment.get('bookingId')) pm.execution.skipRequest();",
+                  "if (pm.environment.get('runWrites') !== 'true' || pm.environment.get('scenario') !== 'paymongo') pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function(){",
+                  "pm.test('HTTP 201', () => pm.expect(pm.response.code).to.eql(201));",
+                  "if (pm.response.code !== 201) return;",
+                  "const j = pm.response.json();",
+                  "pm.test('Hosted test checkout', () => { pm.expect(j.sessionId).to.be.a('string'); pm.expect(j.checkoutUrl).to.match(/^https:\\/\\//); });",
+                  "pm.environment.set('paymongoCheckoutUrl', j.checkoutUrl);",
+                  "})();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/bookings/{{bookingId}}/payments/paymongo/checkout",
+            "description": "Test mode only. Requires a customer-owned ONLINE booking awaiting payment and server-side PayMongo test configuration. Open the returned URL to pay; the redirect does not prove payment."
+          }
+        },
+        {
+          "id": "8d370875-b842-5d0d-9c72-b5333c44a158",
+          "name": "POST /webhooks/paymongo/test (unsigned denial)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('baseUrl')) pm.execution.skipRequest();",
+                  "if (pm.environment.get('paymongoWebhookConfigured') !== 'true') pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "(function(){",
+                  "pm.test('Unsigned webhook rejected with HTTP 401', () => pm.expect(pm.response.code).to.eql(401));",
+                  "})();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": "{{baseUrl}}/webhooks/paymongo/test",
+            "description": "Denial check only. Requires PAYMONGO_TEST_WEBHOOK_SECRET on the backend. Real signed delivery must be tested through PayMongo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         }
       ]

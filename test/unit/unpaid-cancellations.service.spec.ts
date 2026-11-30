@@ -14,6 +14,7 @@ describe('Owned unpaid booking cancellation', () => {
       requestedAt: new Date(), reviewedAt: new Date() };
     const tx = {
       $queryRaw: vi.fn(),
+      paymongoCheckout: { findUnique: vi.fn().mockResolvedValue(null) },
       userProfile: { findUnique: vi.fn().mockResolvedValue({ role: UserRole.CUSTOMER, accountStatus: AccountStatus.ACTIVE }),
         findMany: vi.fn().mockResolvedValue([{ userId: 'operator' }]) },
       booking: { findFirst: vi.fn().mockResolvedValue(booking), update: vi.fn() },
@@ -38,6 +39,14 @@ describe('Owned unpaid booking cancellation', () => {
     expect(tx.bookingTransition.create).toHaveBeenCalledWith({ data: expect.objectContaining({ previousState: BookingStatus.AWAITING_PAYMENT, nextState: BookingStatus.CANCELLED, actorUserId: 'customer' }) });
     expect(tx.notification.createMany).toHaveBeenCalledWith({ data: expect.arrayContaining([expect.objectContaining({ recipientUserId: 'customer' }), expect.objectContaining({ recipientUserId: 'operator' })]) });
     expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { timeout: 15_000 });
+  });
+
+  it('does not cancel a booking with a payable or ambiguous online checkout', async () => {
+    const { service, tx } = setup();
+    tx.paymongoCheckout.findUnique.mockResolvedValue({ bookingId: 'booking' } as never);
+    await expect(service.cancel('customer', 'booking', { reason: 'Cancel request' })).rejects.toMatchObject({ status: 409 });
+    expect(tx.bookingCancellation.create).not.toHaveBeenCalled();
+    expect(tx.booking.update).not.toHaveBeenCalled();
   });
   it('hides another customer booking and makes no writes', async () => {
     const { service, tx } = setup();

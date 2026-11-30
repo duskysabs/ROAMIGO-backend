@@ -475,6 +475,7 @@ model Booking {
   assignments              BookingAssignment[]
   pricingCalculations      PricingCalculation[]
   payments                 Payment[]
+  paymongoCheckout          PaymongoCheckout?
   receivable               AccountsReceivable?
   cancellation             BookingCancellation?
   outsourcedDetails        OutsourcedDetails?
@@ -698,19 +699,42 @@ model Payment {
   @@schema("public")
 }
 
+model PaymongoCheckout {
+  bookingId         String   @id @db.Uuid @map("booking_id")
+  sessionId         String?  @unique @db.VarChar(255) @map("session_id")
+  checkoutUrl       String?  @db.Text @map("checkout_url")
+  createdAt         DateTime @default(now()) @db.Timestamptz(3) @map("created_at")
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3) @map("updated_at")
+
+  booking           Booking  @relation(fields: [bookingId], references: [id], onDelete: Restrict)
+
+  @@map("paymongo_checkout")
+  @@schema("public")
+}
+
+model PaymongoWebhookEvent {
+  eventId           String   @id @db.VarChar(255) @map("event_id")
+  sessionId         String   @db.VarChar(255) @map("session_id")
+  receivedAt        DateTime @default(now()) @db.Timestamptz(3) @map("received_at")
+
+  @@map("paymongo_webhook_event")
+  @@schema("public")
+}
+
 model PaymentAudit {
   id            String        @id @default(uuid()) @db.Uuid @map("payment_audit_id")
   paymentId     String        @db.Uuid @map("payment_id")
-  actorUserId   String        @db.Uuid @map("actor_user_id")
+  actorUserId   String?       @db.Uuid @map("actor_user_id")
+  actorSource   String        @default("USER") @db.VarChar(10) @map("actor_source")
   action        String        @db.VarChar(20)
-  actorRole     UserRole      @map("actor_role")
+  actorRole     UserRole?     @map("actor_role")
   previousState PaymentStatus? @map("previous_state")
   nextState     PaymentStatus @map("next_state")
   reason        String        @db.VarChar(500)
   occurredAt    DateTime      @default(now()) @db.Timestamptz(3) @map("occurred_at")
 
   payment       Payment       @relation(fields: [paymentId], references: [id], onDelete: Restrict)
-  actor         UserProfile   @relation(fields: [actorUserId], references: [userId], onDelete: Restrict)
+  actor         UserProfile?  @relation(fields: [actorUserId], references: [userId], onDelete: Restrict)
 
   @@unique([paymentId, action])
   @@map("payment_audit")

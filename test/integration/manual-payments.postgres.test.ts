@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createHmac, randomUUID } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Client } from 'pg';
 import { PrismaClient, type Prisma } from '../../src/generated/prisma/client.js';
@@ -17,6 +17,7 @@ import { BookingCommandAuditService } from '../../src/booking-audit/booking-comm
 import { BookingTransitionConflict } from '../../src/bookings/booking-transition.policy.js';
 import { BookingReviewsService } from '../../src/bookings/booking-reviews.service.js';
 import { BookingReviewDecision } from '../../src/bookings/dto/booking-review-decision.dto.js';
+import { PaymongoService } from '../../src/payments/paymongo.service.js';
 
 const connectionString = process.env.ROAMIGO_TEST_DATABASE_URL;
 if (!connectionString || process.env.ROAMIGO_ALLOW_DATABASE_TESTS !== 'yes') {
@@ -193,6 +194,41 @@ describe('Manual payments and allocation on isolated Postgres', () => {
     await expect(failing.decide(customerUserId, trip.id, { decision: BookingReviewDecision.APPROVE, offerVersion: 1 })).rejects.toThrow('Synthetic review history failure');
     expect((await prisma.booking.findUniqueOrThrow({ where: { id: trip.id } })).bookingStatus).toBe(BookingStatus.BOOKING_REVIEW);
     expect(await prisma.bookingTransition.count({ where: { bookingId: trip.id } })).toBe(0);
+  });
+
+  it('commits one signed PayMongo test payment and handoff while blocking checkout cancellation', async () => {
+    const trip = await booking(31, 8, new Date('2098-01-01'), BookingSalesChannel.ONLINE);
+    const sessionId = 'cs_' + randomUUID().replaceAll('-', '');
+    const eventId = 'evt_' + randomUUID().replaceAll('-', '');
+    const webhookSecret = 'synthetic-local-webhook-secret';
+    const allocation = { process: vi.fn().mockResolvedValue({ status: 'PENDING' }) };
+    vi.stubEnv('PAYMONGO_TEST_SECRET_KEY', 'sk_test_synthetic');
+    vi.stubEnv('PAYMONGO_TEST_WEBHOOK_SECRET', webhookSecret);
+    vi.stubEnv('PAYMONGO_TEST_SUCCESS_URL', 'http://localhost:3003/payments/paymongo/return');
+    vi.stubEnv('PAYMONGO_TEST_CANCEL_URL', 'http://localhost:3003/payments/paymongo/return');
+    vi.stubEnv('PAYMONGO_TEST_PAYMENT_METHODS', 'card');
+    vi.stubGlobal('fetch', vi.fn(async (_url, init) => ({ ok: true, json: async () => ({ data: { id: sessionId, attributes: init.method === 'POST'
+      ? { livemode: false, checkout_url: 'https://checkout.paymongo.com/' + sessionId }
+      : { livemode: false, payments: [{ attributes: { status: 'paid', amount: 120000, currency: 'PHP' } }] } } }) })));
+    try {
+      const paymongo = new PaymongoService(prisma as never, allocation as never);
+      await paymongo.createCheckout(customerUserId, trip.id);
+      await paymongo.createCheckout(customerUserId, trip.id);
+      expect(await prisma.paymongoCheckout.count({ where: { bookingId: trip.id } })).toBe(1);
+      await expect(cancellations.cancel(customerUserId, trip.id, { reason: 'Cannot abandon an active provider session' })).rejects.toMatchObject({ status: 409 });
+      const payload = Buffer.from(JSON.stringify({ data: { id: eventId, attributes: { type: 'checkout_session.payment.paid', livemode: false, data: { id: sessionId } } } }));
+      const timestamp = Math.floor(Date.now() / 1000);
+      const signature = 't=' + timestamp + ',te=' + createHmac('sha256', webhookSecret).update(timestamp + '.').update(payload).digest('hex') + ',li=';
+      await Promise.all([paymongo.acceptWebhook(signature, payload), paymongo.acceptWebhook(signature, payload)]);
+      expect((await prisma.booking.findUniqueOrThrow({ where: { id: trip.id } })).bookingStatus).toBe(BookingStatus.PAID_AWAITING_ASSIGNMENT);
+      expect(await prisma.payment.count({ where: { bookingId: trip.id, paymentStatus: PaymentStatus.PAID } })).toBe(1);
+      expect(await prisma.assignmentRequest.count({ where: { bookingId: trip.id } })).toBe(1);
+      expect(await prisma.paymongoWebhookEvent.count({ where: { eventId } })).toBe(1);
+      const audit = await prisma.paymentAudit.findFirstOrThrow({ where: { payment: { bookingId: trip.id }, action: 'DECIDED' } });
+      expect(audit).toMatchObject({ actorSource: 'SYSTEM', actorUserId: null, actorRole: null });
+      await expect(prisma.paymongoWebhookEvent.delete({ where: { eventId } })).rejects.toThrow();
+      expect(allocation.process).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
   });
 
   it('permits one review handler, audits Admin recovery and clears the claim on Customer resolution', async () => {
