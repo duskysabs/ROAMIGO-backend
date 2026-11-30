@@ -44,8 +44,28 @@ configuration, provider call or database change was made during implementation.
 
 ## Verification
 
-Source/diff review only. New unit, HTTP, PostgreSQL, frontend proxy/parser tests,
-lint/build and browser checks are NOT RUN.
+Verified November 30, 2026: user-run 18 backend unit tests, 14 HTTP tests,
+nine frontend proxy/parser tests and lint/build in both repositories passed.
+A fresh disposable local PostgreSQL database applied all 17 migrations on this
+branch and passed all 29 integration tests. This includes blocked overdue
+checkout reuse and independently verified late funds preserved without allocation
+and visible in the support queue. Provider HTTP was stubbed in that suite.
+The existing pg concurrent-query deprecation warning remains nonfatal.
+
+Browser verification subsequently passed against the local backend and disposable
+database: Admin sign-in, actual overdue rows in Accounting, Manila dates, PAID
+financial-review evidence, unknown-session investigation, loading, refresh and
+next/first-page pagination. Twenty-one extra synthetic records exercised the
+20-item page boundary. The queue offered no cancellation or expiry action.
+The browser discovered a misleading inherited preview banner; the frontend
+route classification was corrected and the rebuilt page verified without it.
+Nine frontend tests, lint and build passed after that correction.
+
+The browser used a synthetic Admin application profile seeded into the fresh
+local database after sign-in initially required profile completion. No real
+customer data, hosted database, provider session or deployment was changed.
+Browser empty/error and separate Staff/Customer role flows were not rehearsed;
+the focused proxy/HTTP/data tests provide those authorization boundaries.
 
 ```bash
 npm test -- test/unit/paymongo.service.spec.ts test/unit/payment-deadline-queue.spec.ts
