@@ -1,0 +1,49 @@
+# Booking Review queue ownership
+
+Follow-up to #18. A persistent claim coordinates work on a pending review only.
+It does not reserve resources, record payment or confirm a trip.
+
+Staff list/detail include `reviewClaim` with a version, handler identity/name and
+claim timestamp. Null means unclaimed at version zero. A released claim retains
+its incremented version with null handler and timestamp. All legacy reviews start
+unclaimed; the migration does not infer a handler from the latest offer recorder.
+
+| POST endpoint under /staff/booking-reviews/:bookingId | Body | Permission |
+| --- | --- | --- |
+| claim | expectedVersion | Active non-driver Staff/Admin, unclaimed review |
+| release | expectedVersion, reason | Current handler or active non-driver Admin |
+| takeover | expectedVersion, reason | Active non-driver Admin only |
+
+Versions are nonnegative integers. Reasons are trimmed, nonblank and at most
+2,000 characters. Actor identity is server owned. A stale version or claim by
+another handler returns 409; unauthorized override returns 403. Retrying claim
+when already the handler, or release when already unclaimed, returns current
+state without another event. Conflicts and uncertain responses require a fresh
+detail read before further action. These are current-state operations, not
+receipts asserting that every repeated request made a new change.
+
+All claim commands lock the booking row and recheck review state and operator
+eligibility in the transaction. Only the current handler may replace an offer or
+reject a review. Admin must take over before changing someone else's review.
+Other operators retain read access. Customer decisions remain independent of
+handler ownership and automatically release a held claim in the same transaction
+as resolution. Staff rejection also releases it. A resolved review cannot be
+claimed, and rejected commands retain the existing failed-attempt audit boundary.
+
+Claim, release and takeover append immutable review events with actor, time,
+claim revision, previous/new handler and reason. No Customer response exposes
+these operational details. The new claim table denies direct anon/authenticated
+access. Mutation failure rolls back the claim and its event together.
+
+The frontend queue shows the handler. Review details reuse the existing Panel,
+Modal and Button controls, disable edits until owned, and require a reason for
+handover or Admin takeover. Reload checks current ownership after uncertain results.
+
+Migration: `202611300004_booking_review_claims`. Deploy the paired frontend and
+backend together because existing offer/rejection commands now require ownership.
+No claim is automatically expired. Admin takeover/release provides recovery for
+an unavailable handler; expiry duration and broader close policy remain open.
+
+Tests, lint, builds, migration application and browser verification for this slice
+are not run. Authored coverage includes role/Driver denial, one concurrent winner,
+stale release, Admin recovery, matching retries and Customer-resolution release.

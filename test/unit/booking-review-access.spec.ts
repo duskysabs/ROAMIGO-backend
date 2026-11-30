@@ -9,6 +9,7 @@ const offer = { expectedVersion: 0, customerTerms: 'Synthetic customer terms', v
 function setup(actor: object = staff, status: BookingStatus = BookingStatus.BOOKING_REVIEW) {
   const booking = { id: 'booking', customerUserId: 'customer', vehicleTypeId: 'van', finalQuotedPrice: '1200.00', bookingStatus: status, outsourcedDetails: { id: 'offer', version: 1 } };
   const tx = {
+    bookingReviewClaim: { findUnique: vi.fn().mockResolvedValue({ version: 1, claimedByUserId: 'admin' }), update: vi.fn() },
       bookingReviewEvent: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
     $queryRaw: vi.fn(), userProfile: { findUnique: vi.fn().mockResolvedValue(actor), findMany: vi.fn().mockResolvedValue([]) },
     booking: { findMany: vi.fn().mockResolvedValue([]), findUnique: vi.fn().mockResolvedValue(booking), findFirst: vi.fn().mockResolvedValue(booking), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },

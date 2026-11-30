@@ -6,6 +6,7 @@ import { AccountStatus, BookingStatus, EmploymentStatus, UserRole } from '../../
 const offer = { expectedVersion: 1, customerTerms: ' Pickup included ', vehicleModel: 'Synthetic van', plateNumber: 'test', vehicleProvider: 'Synthetic provider', driverName: 'Synthetic Driver', driverContact: 'Synthetic contact', agreedCost: 1000 };
 function setup(customer = false) {
   const tx = {
+    bookingReviewClaim: { findUnique: vi.fn().mockResolvedValue({ version: 1, claimedByUserId: 'staff' }), update: vi.fn() },
     $queryRaw: vi.fn(),
     userProfile: { findUnique: vi.fn().mockResolvedValue({ role: customer ? UserRole.CUSTOMER : UserRole.STAFF, accountStatus: AccountStatus.ACTIVE, staff: customer ? null : { id: 'staff', employmentStatus: EmploymentStatus.ACTIVE, driver: null } }), findMany: vi.fn().mockResolvedValue([]) },
     booking: { findUnique: vi.fn().mockResolvedValue({ id: 'booking', customerUserId: 'customer', vehicleTypeId: 'type', finalQuotedPrice: '1200.00', bookingStatus: BookingStatus.BOOKING_REVIEW }), findFirst: vi.fn().mockResolvedValue({ id: 'booking', finalQuotedPrice: '1200.00', bookingStatus: BookingStatus.BOOKING_REVIEW, outsourcedDetails: { id: 'offer', version: 2 } }), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
