@@ -29,7 +29,12 @@
           ],
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
@@ -94,14 +99,71 @@
             }
           ],
           "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"staffId\": \"{{driverStaffId}}\",\n  \"licenseNumber\": \"{{fleetLicenseNumber}}\",\n  \"licenseExpiry\": \"2035-12-31\"\n}"
             },
             "url": "{{baseUrl}}/admin/fleet/drivers"
+          }
+        },
+        {
+          "name": "Update Driver Details",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Driver details are updated', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.id).to.eql(pm.environment.get('fleetDriverId'));",
+                  "  pm.expect(data.licenseExpiry).to.include('2036-12-31');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/admin/fleet/drivers/{{fleetDriverId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"licenseExpiry\": \"2036-12-31\"\n}"
+            }
           }
         },
         {
@@ -133,14 +195,71 @@
             }
           ],
           "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"vehicleTypeId\": \"{{vehicleTypeId}}\",\n  \"plateNumber\": \"{{fleetPlateNumber}}\",\n  \"fuelType\": \"DIESEL\",\n  \"fuelEfficiency\": 10.5,\n  \"vehicleModel\": \"Fleet Test Vehicle\",\n  \"passengerCapacity\": 12,\n  \"yearModel\": 2025,\n  \"color\": \"White\"\n}"
             },
             "url": "{{baseUrl}}/admin/fleet/vehicles"
+          }
+        },
+        {
+          "name": "Update Vehicle Details",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Vehicle details are updated', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.id).to.eql(pm.environment.get('fleetVehicleId'));",
+                  "  pm.expect(data.color).to.eql('Silver');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/admin/fleet/vehicles/{{fleetVehicleId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"color\": \"Silver\",\n  \"vehicleModel\": \"Fleet Showcase Vehicle\"\n}"
+            }
           }
         },
         {
@@ -161,10 +280,27 @@
             }
           ],
           "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "PUT",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"driverId\": \"{{fleetDriverId}}\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"driverId\": \"{{fleetDriverId}}\"\n}"
+            },
             "url": "{{baseUrl}}/staff/vehicles/{{fleetVehicleId}}/designated-driver"
           }
         }
@@ -176,45 +312,217 @@
         {
           "name": "Set Driver Available",
           "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"driverStatus\": \"AVAILABLE\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"driverStatus\": \"AVAILABLE\"\n}"
+            },
             "url": "{{baseUrl}}/staff/drivers/{{fleetDriverId}}/status"
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Driver becomes available', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.driverStatus).to.eql('AVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Set Vehicle Available",
           "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"vehicleStatus\": \"AVAILABLE\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleStatus\": \"AVAILABLE\"\n}"
+            },
             "url": "{{baseUrl}}/staff/vehicles/{{fleetVehicleId}}/status"
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Vehicle becomes available', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.vehicleStatus).to.eql('AVAILABLE');",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Get Vehicle Detail",
           "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "GET",
             "url": "{{baseUrl}}/staff/vehicles/{{fleetVehicleId}}"
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Vehicle detail is returned', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.id).to.eql(pm.environment.get('fleetVehicleId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Get Driver Detail",
           "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "GET",
             "url": "{{baseUrl}}/staff/drivers/{{fleetDriverId}}"
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Driver detail is returned', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.id).to.eql(pm.environment.get('fleetDriverId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "List Vehicles with Search and Pagination",
           "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "GET",
             "url": "{{baseUrl}}/staff/vehicles?search={{fleetPlateNumber}}&page=1&limit=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "const vehicleId = pm.environment.get('fleetVehicleId');",
+                  "pm.test('Vehicle list contains the showcase vehicle', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.data).to.be.an('array');",
+                  "  pm.expect(data.data.some((vehicle) => vehicle.id === vehicleId)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List Drivers with Search and Pagination",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "const driverId = pm.environment.get('fleetDriverId');",
+                  "pm.test('Driver list contains the showcase driver', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.data).to.be.an('array');",
+                  "  pm.expect(data.data.some((driver) => driver.id === driverId)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/staff/drivers?search={{fleetLicenseNumber}}&page=1&limit=20",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -231,10 +539,33 @@
                 ],
                 "type": "text/javascript"
               }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Fleet availability returns a normalized result', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.eligible).to.be.an('array');",
+                  "  pm.expect(data).to.have.property('exclusionReason');",
+                  "});"
+                ]
+              }
             }
           ],
           "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "GET",
             "url": "{{baseUrl}}/staff/fleet/availability?start={{startDatetime}}&end={{endDatetime}}&vehicleTypeId={{vehicleTypeId}}&passengers=2"
           }
@@ -247,18 +578,67 @@
         {
           "name": "Deactivate Driver",
           "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "POST",
             "url": "{{baseUrl}}/admin/fleet/drivers/{{fleetDriverId}}/deactivate"
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Driver is deactivated and unpaired', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(data.driverStatus).to.eql('INACTIVE');",
+                  "});"
+                ]
+              }
+            }
+          ]
         },
         {
           "name": "Soft Delete Vehicle",
           "request": {
-            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
             "method": "DELETE",
             "url": "{{baseUrl}}/admin/fleet/vehicles/{{fleetVehicleId}}"
-          }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Vehicle is soft deleted', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.isDeleted).to.eql(true);",
+                  "  pm.expect(data.vehicleStatus).to.eql('INACTIVE');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     }

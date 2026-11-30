@@ -92,6 +92,38 @@
               ]
             }
           }
+        },
+        {
+          "name": "Verify Customer Session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Saved customer token is valid', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.user).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -575,6 +607,40 @@
       "name": "05 - Customer Reviews Staff Submission",
       "description": "Run Get Customer Booking, then choose exactly one decision request. Approval and rejection cannot both be run against the same booking.",
       "item": [
+        {
+          "name": "List My Bookings",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "const bookingId = pm.environment.get('bookingId');",
+                  "pm.test('Customer booking list contains the showcase booking', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.items).to.be.an('array');",
+                  "  pm.expect(data.items.some((booking) => booking.id === bookingId)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bookings/me?limit=20",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
         {
           "name": "Get Customer Booking with Outsourced Details",
           "event": [

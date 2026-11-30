@@ -1,0 +1,880 @@
+{
+  "info": {
+    "_postman_id": "a4ec723a-3ce5-4ac9-97b6-cd87c282db68",
+    "name": "ROAMIGO - Catalog, Configuration and Geo Showcase",
+    "description": "Showcase coverage for the root, profile, Tour Package, pricing configuration, location, and routing APIs. Customer and Administrator logins save bearer tokens automatically. Run folders in order. Geoapify must be enabled for folder 05.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "01 - Access and Saved Sessions",
+      "item": [
+        {
+          "name": "API Health",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('API is reachable', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/"
+          }
+        },
+        {
+          "name": "Login as Customer and Save Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Customer login succeeds', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.accessToken).to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (data.accessToken) pm.environment.set('customerToken', data.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{customerEmail}}\",\n  \"password\": \"{{customerPassword}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login as Administrator and Save Token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Administrator login succeeds', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.accessToken).to.be.a('string').and.not.empty;",
+                  "});",
+                  "if (data.accessToken) pm.environment.set('staffToken', data.accessToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Get Current Customer",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Saved customer token identifies the customer', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.user).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/auth/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - User Profiles",
+      "description": "The completion request intentionally demonstrates duplicate-profile protection for the existing showcase Customer account. A fresh token-only account returns 201 instead.",
+      "item": [
+        {
+          "name": "Complete Customer Profile or Verify Duplicate Protection",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Profile completion endpoint enforces one profile per user', function () {",
+                  "  pm.expect(pm.response.code).to.be.oneOf([201, 409]);",
+                  "  if (pm.response.code === 201) {",
+                  "    pm.expect(data.role).to.eql('CUSTOMER');",
+                  "  } else {",
+                  "    pm.expect(data.message).to.eql('Profile already exists');",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/user-profiles/me/complete",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Showcase\",\n  \"lastName\": \"Customer\",\n  \"phoneNumber\": \"+639171234567\",\n  \"homeAddress\": \"ROAMIGO Showcase Address\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Update My Profile Without Changing Fields",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Customer profile update endpoint responds', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.userId).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/user-profiles/me",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{customerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "List All User Profiles as Administrator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Administrator can list user profiles', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/user-profiles",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Search Customers for Face-to-Face Booking",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Authorized operator can search booking customers', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/staff/bookings/face-to-face/customers?q=Showcase",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Tour Package Lifecycle",
+      "item": [
+        {
+          "name": "Create Inactive Tour Package",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('showcasePackageName', `Postman Showcase ${Date.now()}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Tour Package starts inactive', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(data.packageStatus).to.eql('INACTIVE');",
+                  "  pm.expect(data.stops).to.have.length(2);",
+                  "});",
+                  "if (data.id) pm.environment.set('showcaseTourPackageId', data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/tour-packages",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"packageName\": \"{{showcasePackageName}}\",\n  \"description\": \"Created by the complete API showcase collection\",\n  \"basePrice\": 4500,\n  \"estimatedDurationMinutes\": 240,\n  \"stops\": [\n    { \"stopType\": \"PICKUP\", \"locationName\": \"ROAMIGO Office\", \"activity\": \"Meet and depart\", \"formattedAddress\": \"Manila, Philippines\", \"latitude\": 14.5995, \"longitude\": 120.9842, \"defaultStopMinutes\": 15 },\n    { \"stopType\": \"DROPOFF\", \"locationName\": \"Showcase Destination\", \"activity\": \"Tour complete\", \"formattedAddress\": \"Quezon City, Philippines\", \"latitude\": 14.676, \"longitude\": 121.0437, \"defaultStopMinutes\": 0 }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Update Tour Package",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Tour Package is updated', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.estimatedDurationMinutes).to.eql(255);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/admin/tour-packages/{{showcaseTourPackageId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": \"Updated during the ROAMIGO API showcase\",\n  \"estimatedDurationMinutes\": 255\n}"
+            }
+          }
+        },
+        {
+          "name": "Replace Tour Package Stops",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Tour Package stops are replaced atomically', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.stops).to.have.length(2);",
+                  "  pm.expect(data.stops[0].sequenceNumber).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/admin/tour-packages/{{showcaseTourPackageId}}/stops",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stops\": [\n    {\n      \"stopType\": \"PICKUP\",\n      \"locationName\": \"ROAMIGO Office\",\n      \"activity\": \"Meet and depart\",\n      \"formattedAddress\": \"Manila, Philippines\",\n      \"latitude\": 14.5995,\n      \"longitude\": 120.9842,\n      \"defaultStopMinutes\": 10\n    },\n    {\n      \"stopType\": \"DROPOFF\",\n      \"locationName\": \"Showcase Destination\",\n      \"activity\": \"Tour complete\",\n      \"formattedAddress\": \"Makati, Philippines\",\n      \"latitude\": 14.5547,\n      \"longitude\": 121.0244,\n      \"defaultStopMinutes\": 0\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Activate Tour Package",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Tour Package is activated', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(data.packageStatus).to.eql('ACTIVE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/tour-packages/{{showcaseTourPackageId}}/activate",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Tour Packages for Staff",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "const id = pm.environment.get('showcaseTourPackageId');",
+                  "pm.test('Staff catalog contains the showcase package', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data).to.be.an('array');",
+                  "  pm.expect(data.some((item) => item.id === id)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/staff/tour-packages",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Active Tour Packages Publicly",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "const id = pm.environment.get('showcaseTourPackageId');",
+                  "pm.test('Public catalog contains the active showcase package', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data).to.be.an('array');",
+                  "  pm.expect(data.some((item) => item.id === id)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tour-packages"
+          }
+        },
+        {
+          "name": "Get Active Tour Package Publicly",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Public Tour Package detail is returned', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.id).to.eql(pm.environment.get('showcaseTourPackageId'));",
+                  "  pm.expect(data).to.not.have.property('createdByAdminId');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tour-packages/{{showcaseTourPackageId}}"
+          }
+        },
+        {
+          "name": "Deactivate Tour Package",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Tour Package is deactivated after the demo', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(data.packageStatus).to.eql('INACTIVE');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/tour-packages/{{showcaseTourPackageId}}/deactivate",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Pricing Configuration Lifecycle",
+      "description": "The historical one-day effective window avoids overlapping current or future demo pricing. The configuration is deactivated at the end.",
+      "item": [
+        {
+          "name": "Discover Vehicle Type for Pricing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('A vehicle type is available for pricing', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data).to.be.an('array').that.is.not.empty;",
+                  "});",
+                  "if (data.length) pm.environment.set('vehicleTypeId', data[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/booking-options/vehicle-types"
+          }
+        },
+        {
+          "name": "Create Inactive Pricing Configuration",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Pricing configuration starts inactive', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(data.isActive).to.eql(false);",
+                  "});",
+                  "if (data.id) pm.environment.set('showcasePricingConfigurationId', data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/pricing-configurations",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vehicleTypeId\": \"{{vehicleTypeId}}\",\n  \"baseRate\": 5000,\n  \"minAdjustmentPct\": 0,\n  \"maxAdjustmentPct\": 25,\n  \"effectiveFrom\": \"{{showcasePricingStart}}\",\n  \"effectiveUntil\": \"{{showcasePricingEnd}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Activate Pricing Configuration",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Pricing configuration is activated', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(data.isActive).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/pricing-configurations/{{showcasePricingConfigurationId}}/activate",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Pricing Configurations",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "const id = pm.environment.get('showcasePricingConfigurationId');",
+                  "pm.test('Pricing list contains the showcase configuration', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data).to.be.an('array');",
+                  "  pm.expect(data.some((item) => item.id === id)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/admin/pricing-configurations",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Replay Atomic Pricing Configuration Switch",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Pricing switch replay keeps the selected configuration active', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(data.id).to.eql(pm.environment.get('showcasePricingConfigurationId'));",
+                  "  pm.expect(data.isActive).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/pricing-configurations/{{showcasePricingConfigurationId}}/switch",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedActiveIds\": [\n    \"{{showcasePricingConfigurationId}}\"\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Deactivate Pricing Configuration",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Pricing configuration is deactivated after the demo', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(data.isActive).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/admin/pricing-configurations/{{showcasePricingConfigurationId}}/deactivate",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Location and Routing Provider",
+      "description": "Requires GEOAPIFY_ENABLED=true and a valid GEOAPIFY_API_KEY on the backend.",
+      "item": [
+        {
+          "name": "Autocomplete Locations and Save Place IDs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Location suggestions are returned', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data).to.be.an('array').with.lengthOf.at.least(2);",
+                  "});",
+                  "if (data[0]) pm.environment.set('showcasePlaceId1', data[0].placeId);",
+                  "if (data[1]) pm.environment.set('showcasePlaceId2', data[1].placeId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/locations/autocomplete?text={{showcaseLocationQuery}}"
+          }
+        },
+        {
+          "name": "Resolve Saved Place",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Saved place resolves to normalized location data', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(data.placeId).to.eql(pm.environment.get('showcasePlaceId1'));",
+                  "  pm.expect(data.latitude).to.be.a('number');",
+                  "  pm.expect(data.longitude).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/locations/{{showcasePlaceId1}}"
+          }
+        },
+        {
+          "name": "Preview Route Between Saved Places",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const data = pm.response.json();",
+                  "pm.test('Route preview returns provider-owned metrics', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(data.provider).to.eql('geoapify');",
+                  "  pm.expect(data.stops).to.have.length(2);",
+                  "  pm.expect(data.totalDistanceKm).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/routes/preview",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"placeIds\": [\n    \"{{showcasePlaceId1}}\",\n    \"{{showcasePlaceId2}}\"\n  ]\n}"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

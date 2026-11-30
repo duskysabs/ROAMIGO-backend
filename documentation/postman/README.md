@@ -16,11 +16,14 @@ leave login credentials blank; the identity requests capture the user IDs.
 Never commit populated environments or tokens. These exports contain no secrets
 and do not import the backend `.env` file.
 
-The suite contains 90 current endpoints, 202 request templates and 80 individual
-missing-auth checks. [The coverage inventory](all-endpoints-coverage.md) maps each
-endpoint to its controller and request folder. Assertions check exact HTTP codes,
-response shapes, ownership, payment states and Driver transitions. This is
-authored coverage, not a report of successful API execution.
+The main collection contains its 90-endpoint generated inventory, 202 request
+templates and 80 individual missing-auth checks. The focused showcase below
+covers newer catalog and configuration routes; `pnpm postman:coverage` verifies
+the aggregate collection set against the current controllers. [The coverage
+inventory](all-endpoints-coverage.md) maps the main collection's endpoints to
+their controller and request folder. Assertions check exact HTTP codes, response
+shapes, ownership, payment states and Driver transitions. This is authored
+coverage, not a report of successful API execution.
 
 Folder `18 Notification inbox` lists the logged-in Customer's notifications and
 unread count. It captures `notificationId` from the first unread result when one
@@ -121,6 +124,19 @@ and [`pm.execution.skipRequest`](https://learning.postman.com/latest-v-12/docs/t
 Use a current Desktop/Runner version with this API. Older runners may reject
 the prerequisite scripts; they should not silently send requests with missing
 fixtures.
+
+## Focused catalog and configuration showcase
+
+Run `pnpm postman:showcase` to rebuild the legacy focused collections and the
+`ROAMIGO-catalog-configuration-showcase.postman_collection.json` collection.
+The catalog showcase demonstrates the Tour Package activation/public-catalog/
+deactivation lifecycle, a temporary pricing configuration, customer profile
+completion, and optional Geoapify-backed location and route requests.
+
+Run `pnpm postman:coverage` after changing controllers or Postman exports. It
+checks that every registered HTTP endpoint appears in at least one collection
+and has a Postman assertion. This is static inventory validation; it does not
+replace executing the requests against an isolated configured backend.
 
 ## Legacy focused suites
 
