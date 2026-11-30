@@ -16,7 +16,7 @@ leave login credentials blank; the identity requests capture the user IDs.
 Never commit populated environments or tokens. These exports contain no secrets
 and do not import the backend `.env` file.
 
-The suite contains 88 current endpoints, 198 request templates and 78 individual
+The suite contains 89 current endpoints, 200 request templates and 79 individual
 missing-auth checks. [The coverage inventory](all-endpoints-coverage.md) maps each
 endpoint to its controller and request folder. Assertions check exact HTTP codes,
 response shapes, ownership, payment states and Driver transitions. This is
@@ -237,3 +237,10 @@ known endpoints and four authored templates including missing-auth checks. List
 first to capture paymentPolicyExpected. Activation requires scenario=paymentPolicy,
 runWrites=true and adminToken. The example cutoff is synthetic and must be reviewed
 before any write. These requests were not executed. See ../api/payment-policies.md.
+
+
+## Overdue payment support (#96)
+
+GET /staff/payment-deadlines/overdue adds one read and one missing-auth template.
+It is a review queue, not a cancellation eligibility decision. No request executed.
+See ../api/payment-deadline-queue.md.

@@ -26,11 +26,12 @@ export class PaymongoService {
       if (!actor || actor.role !== UserRole.CUSTOMER || actor.accountStatus !== AccountStatus.ACTIVE || actor.staff?.driver) throw new ForbiddenException('An active Customer account is required');
       await this.lockBooking(tx, bookingId);
       const booking = await tx.booking.findFirst({ where: { id: bookingId, customerUserId }, select: {
-        id: true, bookingStatus: true, salesChannel: true, finalQuotedPrice: true,
+        id: true, bookingStatus: true, salesChannel: true, finalQuotedPrice: true, paymentDueAt: true,
       } });
       if (!booking) throw new NotFoundException('Booking not found');
       if (booking.salesChannel !== BookingSalesChannel.ONLINE) throw new ConflictException('PayMongo checkout requires an online booking');
       if (booking.bookingStatus !== BookingStatus.AWAITING_PAYMENT) throw new ConflictException('Booking is not awaiting payment');
+      if (booking.paymentDueAt && booking.paymentDueAt <= new Date()) throw new ConflictException('The stored payment deadline has passed. Contact payment support; an existing provider session still requires separate resolution.');
       const existing = await tx.paymongoCheckout.findUnique({ where: { bookingId } });
       if (existing?.sessionId && existing.checkoutUrl) {
         return { existing: { sessionId: existing.sessionId, checkoutUrl: existing.checkoutUrl }, booking: null };
@@ -140,12 +141,12 @@ export class PaymongoService {
         } });
       }
       if (payment.paymentStatus === PaymentStatus.PAID) return null;
-      const assign = payment.booking.bookingStatus === BookingStatus.AWAITING_PAYMENT;
+      const assign = payment.booking.bookingStatus === BookingStatus.AWAITING_PAYMENT && (!payment.booking.paymentDueAt || payment.booking.paymentDueAt > new Date());
       await tx.payment.update({ where: { id: payment.id }, data: {
         paymentStatus: PaymentStatus.PAID, paidAt: new Date(),
         audits: { create: { actorSource: 'SYSTEM',
           action: 'DECIDED', previousState: PaymentStatus.PENDING, nextState: PaymentStatus.PAID,
-          reason: assign ? 'PayMongo test payment independently verified' : 'PayMongo test payment received after booking state changed; staff review needed' } },
+          reason: assign ? 'PayMongo test payment independently verified' : 'PayMongo test payment verified after booking state changed or deadline passed; staff review needed' } },
       } });
       if (!assign) return null;
       assertBookingTransition(payment.booking.bookingStatus, BookingStatus.PAID_AWAITING_ASSIGNMENT);

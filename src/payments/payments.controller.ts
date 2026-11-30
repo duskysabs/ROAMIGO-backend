@@ -13,6 +13,12 @@ import { PaymongoService } from './paymongo.service.js';
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService, private readonly paymongo: PaymongoService) {}
 
+  @Get('staff/payment-deadlines/overdue')
+  @Roles(UserRole.ADMIN, UserRole.STAFF)
+  overdue(@Req() request: AuthenticatedRequest, @Query() query: CursorPageQueryDto) {
+    return this.payments.overdue(request.user!.id, query);
+  }
+
   @AuditBookingCommand({ command: 'ONLINE_RECONCILE', subject: 'BOOKING', reference: { source: 'params', key: 'bookingId' } })
   @Post('staff/bookings/:bookingId/payments/paymongo/reconcile')
   @Roles(UserRole.ADMIN, UserRole.STAFF)

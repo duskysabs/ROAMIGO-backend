@@ -59,9 +59,10 @@ review resolution needs a separate explicit policy, not silent recalculation.
 
 ## Current release limits
 
-Automatic cancellation, reminder scheduling and deadline-based payment blocking
-are not enabled. A deadline is a recorded obligation, not proof that an expiry
-worker exists. Existing payment verification and assignment rules remain. Do not
+Automatic cancellation and reminder scheduling are not enabled. The follow-up
+[overdue support slice](payment-deadline-queue.md) blocks new/resumed PayMongo
+checkout requests after stored deadlines and holds late confirmations for review.
+A deadline is not proof that an expiry worker exists. Do not
 claim operational deadline enforcement until the worker, provider races and
 notifications are delivered and verified. Partial payment and refunds remain
 separate. The UI explicitly states these limits.

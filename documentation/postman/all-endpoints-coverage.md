@@ -2,7 +2,7 @@
 
 Original inventory source: 98fee6570219a9788286a318baadd32895453fbe (dev), with later booking-channel, cancellation, master-data, and notification extensions listed below. Inventory is derived from controller classes, method decorators, guards and HTTP status overrides. All controllers are mounted by AppModule or its imported modules.
 
-88 unique method/path combinations, 198 requests, 78 per-endpoint missing-auth checks across the original table and extensions. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
+89 unique method/path combinations, 200 requests, 79 per-endpoint missing-auth checks across the original table and extensions. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
 
 | Method | Endpoint | Primary request folder | Access | Source |
 | --- | --- | --- | --- | --- |
@@ -160,3 +160,10 @@ known endpoints and four authored templates including missing-auth checks. List
 first to capture paymentPolicyExpected. Activation requires scenario=paymentPolicy,
 runWrites=true and adminToken. The example cutoff is synthetic and must be reviewed
 before any write. These requests were not executed. See ../api/payment-policies.md.
+
+
+## Overdue payment support (#96)
+
+GET /staff/payment-deadlines/overdue adds one read and one missing-auth template.
+It is a review queue, not a cancellation eligibility decision. No request executed.
+See ../api/payment-deadline-queue.md.
