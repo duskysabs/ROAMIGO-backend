@@ -23,6 +23,8 @@ This directory contains the technical documentation for the ROAMIGO backend.
 
 ### Booking API
 
+- [Staff dashboard summary](./api/dashboard-summary.md): authorized booking and accounting snapshot definitions.
+
 - [Booking Review command isolation](./api/booking-review-concurrency.md): transactional actor checks, concurrent resolution boundaries and remaining consent/queue scope.
 
 - [Automatic dispatch and Driver execution](./api/driver-execution-contract.md): configurable response windows, owned trips, recovery, completion and blocked turnaround.

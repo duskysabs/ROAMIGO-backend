@@ -5,6 +5,8 @@ import { PrismaClient } from '../generated/prisma/client.js';
 
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
+  private readonly skipStartupReadiness: boolean;
+
   constructor() {
     const connectionString = process.env.DATABASE_URL;
 
@@ -14,19 +16,38 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
     const adapter = new PrismaPg({ connectionString });
     super({ adapter });
+    this.skipStartupReadiness =
+      process.env.NODE_ENV === 'test' &&
+      process.env.ROAMIGO_HTTP_TEST_MODE === 'true';
   }
 
   async onModuleInit() {
+    if (this.skipStartupReadiness) return;
+
     try {
-      // Verify the fields used by customer reads and audited commands before listening.
+      await this.assertReady();
+    } catch (error) {
+      await this.$disconnect();
+      throw error;
+    }
+  }
+
+  async assertReady() {
+    try {
+      // Verify connectivity and fields used by customer reads and audited commands.
       await this.$queryRaw`SELECT payment_due_at, payment_policy_snapshot FROM public.booking LIMIT 0`;
       await this.$queryRaw`SELECT booking_command_attempt_id FROM public.booking_command_attempt LIMIT 0`;
       await this.$queryRaw`SELECT payment_policy_id FROM public.payment_policy LIMIT 0`;
       await this.$queryRaw`SELECT version, claimed_by_user_id FROM public.booking_review_claim LIMIT 0`;
       await this.$queryRaw`SELECT actor_source FROM public.payment_audit LIMIT 0`;
-    } catch {
-      await this.$disconnect();
-      throw new Error('Database schema is unavailable or incompatible with this backend. Verify DATABASE_URL, apply this branch migration chain with npm run db:migrate, then restart. No migrations are applied during startup.');
+    } catch (error) {
+      const code = typeof error === 'object' && error !== null && 'code' in error
+        ? String(error.code)
+        : undefined;
+      if (code === 'P1001' || code === 'P1002' || code === 'P1017') {
+        throw new Error('Database is unreachable. Verify DATABASE_URL and network access, then restart.');
+      }
+      throw new Error('Database schema is incompatible with this backend. Apply this branch migration chain with npm run db:migrate, then restart. No migrations are applied during startup.');
     }
   }
 

@@ -12,6 +12,7 @@ async function bootstrap() {
   // }); UNCOMMENT WHEN WE ADD BACK OBSERVE MONITORING TOOL
 
   const app = await NestFactory.create(AppModule, { rawBody: true })
+  app.enableShutdownHooks();
   
   app.useGlobalPipes(
     new ValidationPipe({
