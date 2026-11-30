@@ -47,3 +47,29 @@ an unavailable handler; expiry duration and broader close policy remain open.
 Tests, lint, builds, migration application and browser verification for this slice
 are not run. Authored coverage includes role/Driver denial, one concurrent winner,
 stale release, Admin recovery, matching retries and Customer-resolution release.
+
+## User-run checks
+
+From `work/issue22-master-data` on `codex/18-review-queue-claims`, generate the
+claim client, verify ownership/replay rules and HTTP authorization, then lint/build:
+
+```bash
+npx prisma generate --config prisma7.config.ts
+npm test -- test/unit/booking-review*.spec.ts
+npm run test:e2e -- test/e2e/booking-reviews.e2e-spec.ts
+npm run lint
+npm run build
+```
+
+In the frontend checkout, the sandbox branch contains the paired claim branch:
+
+```bash
+node --test tests/review-claims.test.mjs tests/review-consent.test.mjs tests/paymongo-access.test.mjs
+npm run lint
+npm run build
+```
+
+These frontend cases verify parser/proxy boundaries; they do not prove the live
+claim controls. Use the disposable PostgreSQL procedure in
+`documentation/testing/manual-payments-postgres.md` on a new local target before
+live browser rehearsal. Do not reuse a populated rehearsal database for the suite.
