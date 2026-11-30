@@ -15,7 +15,7 @@ describe('Manual payment HTTP boundaries', () => {
   const id = '00000000-0000-4000-8000-000000000001';
   const getUser = vi.fn();
   const payments = { record: vi.fn(), review: vi.fn(), listMine: vi.fn(), pending: vi.fn(), overdue: vi.fn() };
-  const paymongo = { createCheckout: vi.fn(), acceptWebhook: vi.fn(), reconcile: vi.fn() };
+  const paymongo = { createCheckout: vi.fn(), acceptWebhook: vi.fn(), reconcile: vi.fn(), expireCheckout: vi.fn() };
   const assignments = { retry: vi.fn(), pending: vi.fn() };
 
   beforeAll(async () => {
@@ -113,6 +113,33 @@ describe('Manual payment HTTP boundaries', () => {
       await request(app.getHttpServer()).post(endpoint).set('Authorization', 'Bearer token').send({ reason: 'Missing callback' }).expect(403);
     }
     expect(paymongo.reconcile).not.toHaveBeenCalled();
+  });
+
+  it('denies anonymous and non-operator checkout expiry', async () => {
+    const endpoint = `/staff/bookings/${id}/payments/paymongo/expire`;
+    await request(app.getHttpServer()).post(endpoint).send({ reason: 'Close unpaid session' }).expect(401);
+    for (const role of [UserRole.CUSTOMER, UserRole.DRIVER]) {
+      getUser.mockResolvedValue({ id, profile: { role } });
+      await request(app.getHttpServer()).post(endpoint).set('Authorization', 'Bearer token').send({ reason: 'Close unpaid session' }).expect(403);
+    }
+    expect(paymongo.expireCheckout).not.toHaveBeenCalled();
+  });
+
+  it.each([UserRole.ADMIN, UserRole.STAFF])('passes verified %s identity to checkout expiry', async role => {
+    getUser.mockResolvedValue({ id, profile: { role } });
+    paymongo.expireCheckout.mockResolvedValue({ expired: true, bookingCancelled: false });
+    await request(app.getHttpServer()).post(`/staff/bookings/${id}/payments/paymongo/expire`).set('Authorization', 'Bearer token').send({ reason: ' Close unpaid session ' }).expect(201);
+    expect(paymongo.expireCheckout).toHaveBeenCalledWith(id, id, 'Close unpaid session');
+  });
+
+  it('rejects expiry overrides and invalid references', async () => {
+    getUser.mockResolvedValue({ id, profile: { role: UserRole.ADMIN } });
+    const endpoint = `/staff/bookings/${id}/payments/paymongo/expire`;
+    for (const body of [{ reason: '  ' }, { reason: 'x'.repeat(501) }, { reason: 'Close unpaid session', sessionId: 'cs_injected' }, { reason: 'Close unpaid session', paymentStatus: 'EXPIRED' }, { reason: 'Close unpaid session', actorUserId: id }]) {
+      await request(app.getHttpServer()).post(endpoint).set('Authorization', 'Bearer token').send(body).expect(400);
+    }
+    await request(app.getHttpServer()).post('/staff/bookings/invalid/payments/paymongo/expire').set('Authorization', 'Bearer token').send({ reason: 'Close unpaid session' }).expect(400);
+    expect(paymongo.expireCheckout).not.toHaveBeenCalled();
   });
 
   it.each([UserRole.ADMIN, UserRole.STAFF])('forwards verified %s identity and bounded reconciliation reason', async role => {
