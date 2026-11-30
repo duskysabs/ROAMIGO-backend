@@ -67,6 +67,8 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Generate Prisma client
+        run: pnpm exec prisma generate --config prisma7.config.ts
       - name: Bootstrap disposable PostgreSQL roles
         run: psql "$ROAMIGO_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f test/integration/bootstrap-local-postgres.sql
       - name: Apply migrations to disposable database
