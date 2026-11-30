@@ -16,7 +16,7 @@ describe('Booking Review HTTP access and command validation', () => {
   const id = '00000000-0000-4000-8000-000000000001';
   const getUser = vi.fn();
   const reviews = { listPending: vi.fn(), findPending: vi.fn(), recordOutsourcedDetails: vi.fn(), rejectByStaff: vi.fn(), decide: vi.fn() };
-  const offer = { vehicleModel: 'Synthetic van', plateNumber: 'TEST', vehicleProvider: 'Synthetic provider', driverName: 'Synthetic Driver', driverContact: 'Synthetic contact', agreedCost: 1000 };
+  const offer = { expectedVersion: 0, customerTerms: 'Synthetic customer terms', vehicleModel: 'Synthetic van', plateNumber: 'TEST', vehicleProvider: 'Synthetic provider', driverName: 'Synthetic Driver', driverContact: 'Synthetic contact', agreedCost: 1000 };
   beforeAll(async () => {
     const module = await Test.createTestingModule({ controllers: [BookingsController, BookingReviewsController], providers: [
       { provide: AuthService, useValue: { getUser } }, { provide: BookingReviewsService, useValue: reviews },
@@ -63,11 +63,24 @@ describe('Booking Review HTTP access and command validation', () => {
 
   it('uses the Customer identity for decisions and denies Driver-linked operators', async () => {
     getUser.mockResolvedValue({ id, profile: { role: UserRole.CUSTOMER } }); reviews.decide.mockResolvedValue({ bookingId: id });
-    await request(app.getHttpServer()).post(`/bookings/${id}/review-decision`).set('Authorization', 'Bearer synthetic').send({ decision: 'APPROVE' }).expect(201);
-    expect(reviews.decide).toHaveBeenCalledWith(id, id, { decision: 'APPROVE' });
+    await request(app.getHttpServer()).post(`/bookings/${id}/review-decision`).set('Authorization', 'Bearer synthetic').send({ decision: 'APPROVE', offerVersion: 1 }).expect(201);
+    expect(reviews.decide).toHaveBeenCalledWith(id, id, { decision: 'APPROVE', offerVersion: 1 });
     getUser.mockResolvedValue({ id, profile: { role: UserRole.STAFF }, isDriver: true });
     await request(app.getHttpServer()).get('/staff/booking-reviews').set('Authorization', 'Bearer synthetic').expect(403);
-    await request(app.getHttpServer()).post(`/bookings/${id}/review-decision`).set('Authorization', 'Bearer synthetic').send({ decision: 'REJECT' }).expect(403);
+    await request(app.getHttpServer()).post(`/bookings/${id}/review-decision`).set('Authorization', 'Bearer synthetic').send({ decision: 'REJECT', offerVersion: 1 }).expect(403);
     expect(reviews.decide).toHaveBeenCalledOnce();
+  });
+
+  it('requires versioned Staff terms and rejects injected or malformed consent fields', async () => {
+    getUser.mockResolvedValue({ id, profile: { role: UserRole.STAFF } });
+    for (const change of [{ expectedVersion: undefined }, { expectedVersion: -1 }, { customerTerms: '   ' }, { actorUserId: id }]) {
+      await request(app.getHttpServer()).put(`/staff/booking-reviews/${id}/outsourced-details`).set('Authorization', 'Bearer synthetic').send({ ...offer, ...change }).expect(400);
+    }
+    expect(reviews.recordOutsourcedDetails).not.toHaveBeenCalled();
+    getUser.mockResolvedValue({ id, profile: { role: UserRole.CUSTOMER } });
+    for (const body of [{ decision: 'APPROVE', offerVersion: 0 }, { decision: 'REJECT', offerVersion: 1.5 }, { decision: 'APPROVE', offerVersion: 1, actorUserId: id }]) {
+      await request(app.getHttpServer()).post(`/bookings/${id}/review-decision`).set('Authorization', 'Bearer synthetic').send(body).expect(400);
+    }
+    expect(reviews.decide).not.toHaveBeenCalled();
   });
 });

@@ -5,13 +5,14 @@ import { BookingReviewDecision } from '../../src/bookings/dto/booking-review-dec
 
 const staff = { role: UserRole.STAFF, accountStatus: AccountStatus.ACTIVE, staff: { id: 'staff', employmentStatus: EmploymentStatus.ACTIVE, driver: null } };
 const customer = { role: UserRole.CUSTOMER, accountStatus: AccountStatus.ACTIVE, staff: null };
-const offer = { vehicleModel: 'Synthetic van', plateNumber: 'TEST', vehicleProvider: 'Synthetic provider', driverName: 'Synthetic Driver', driverContact: 'Synthetic contact', agreedCost: 1000 };
+const offer = { expectedVersion: 0, customerTerms: 'Synthetic customer terms', vehicleModel: 'Synthetic van', plateNumber: 'TEST', vehicleProvider: 'Synthetic provider', driverName: 'Synthetic Driver', driverContact: 'Synthetic contact', agreedCost: 1000 };
 function setup(actor: object = staff, status: BookingStatus = BookingStatus.BOOKING_REVIEW) {
-  const booking = { id: 'booking', customerUserId: 'customer', vehicleTypeId: 'van', bookingStatus: status, outsourcedDetails: { id: 'offer' } };
+  const booking = { id: 'booking', customerUserId: 'customer', vehicleTypeId: 'van', finalQuotedPrice: '1200.00', bookingStatus: status, outsourcedDetails: { id: 'offer', version: 1 } };
   const tx = {
+      bookingReviewEvent: { create: vi.fn(), findFirst: vi.fn().mockResolvedValue(null) },
     $queryRaw: vi.fn(), userProfile: { findUnique: vi.fn().mockResolvedValue(actor), findMany: vi.fn().mockResolvedValue([]) },
     booking: { findMany: vi.fn().mockResolvedValue([]), findUnique: vi.fn().mockResolvedValue(booking), findFirst: vi.fn().mockResolvedValue(booking), updateMany: vi.fn().mockResolvedValue({ count: 1 }) },
-    outsourcedDetails: { upsert: vi.fn().mockResolvedValue({ id: 'offer' }) },
+    outsourcedDetails: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn().mockResolvedValue({ id: 'offer' }) },
     notification: { create: vi.fn(), createMany: vi.fn() }, bookingTransition: { create: vi.fn() },
   };
   const prisma = { $transaction: vi.fn((callback: (client: typeof tx) => unknown) => callback(tx)) };
@@ -40,7 +41,7 @@ describe('Booking Review command isolation', () => {
 
   it('keeps Customer access and booking ownership inside the locked transaction', async () => {
     const { tx, prisma, service } = setup(customer);
-    await service.decide('customer', 'booking', { decision: BookingReviewDecision.APPROVE });
+    await service.decide('customer', 'booking', { offerVersion: 1, decision: BookingReviewDecision.APPROVE });
     expect(tx.booking.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'booking', customerUserId: 'customer' } }));
     expect(tx.$queryRaw.mock.calls[2][0].join('')).toContain('customer_user_id');
     expect(tx.$queryRaw.mock.invocationCallOrder[2]).toBeLessThan(tx.booking.findFirst.mock.invocationCallOrder[0]!);
@@ -49,13 +50,13 @@ describe('Booking Review command isolation', () => {
 
   it('denies a Driver-linked Customer before reading a review', async () => {
     const { tx, service } = setup({ ...customer, staff: { driver: {} } });
-    await expect(service.decide('driver', 'booking', { decision: BookingReviewDecision.REJECT })).rejects.toMatchObject({ status: 403 });
+    await expect(service.decide('driver', 'booking', { offerVersion: 1, decision: BookingReviewDecision.REJECT })).rejects.toMatchObject({ status: 403 });
     expect(tx.booking.findFirst).not.toHaveBeenCalled();
   });
 
   it('does not allow a Customer to decide a booking returned outside their ownership filter', async () => {
     const { tx, service } = setup(customer); tx.booking.findFirst.mockResolvedValue(null as never);
-    await expect(service.decide('other-customer', 'booking', { decision: BookingReviewDecision.APPROVE })).rejects.toMatchObject({ status: 404 });
+    await expect(service.decide('other-customer', 'booking', { offerVersion: 1, decision: BookingReviewDecision.APPROVE })).rejects.toMatchObject({ status: 404 });
     expect(tx.booking.updateMany).not.toHaveBeenCalled(); expect(tx.bookingTransition.create).not.toHaveBeenCalled();
   });
 
@@ -70,7 +71,7 @@ describe('Booking Review command isolation', () => {
   it('does not notify or write transition evidence when a competing resolution already won', async () => {
     const { tx, service } = setup(customer);
     tx.booking.updateMany.mockResolvedValue({ count: 0 });
-    await expect(service.decide('customer', 'booking', { decision: BookingReviewDecision.APPROVE })).rejects.toMatchObject({ status: 400 });
+    await expect(service.decide('customer', 'booking', { offerVersion: 1, decision: BookingReviewDecision.APPROVE })).rejects.toMatchObject({ status: 400 });
     expect(tx.bookingTransition.create).not.toHaveBeenCalled(); expect(tx.notification.createMany).not.toHaveBeenCalled();
   });
 

@@ -100,7 +100,7 @@ describe('Manual payments and allocation on isolated Postgres', () => {
   it.each(['OFFER', 'DECISION'] as const)('serializes %s behind review resolution and preserves the accepted state boundary', async operation => {
     const trip = await booking(operation === 'OFFER' ? 27 : 28);
     await prisma.booking.update({ where: { id: trip.id }, data: { bookingStatus: BookingStatus.BOOKING_REVIEW } });
-    const initialOffer = { vehicleModel: 'Synthetic van', plateNumber: 'TEST-REVIEW', vehicleProvider: 'Original synthetic provider', driverName: 'Synthetic Driver', driverContact: 'Synthetic contact', agreedCost: 1000 };
+    const initialOffer = { expectedVersion: 0, customerTerms: 'Synthetic customer terms', vehicleModel: 'Synthetic van', plateNumber: 'TEST-REVIEW', vehicleProvider: 'Original synthetic provider', driverName: 'Synthetic Driver', driverContact: 'Synthetic contact', agreedCost: 1000 };
     await new BookingReviewsService(prisma as never).recordOutsourcedDetails(actorUserId, trip.id, initialOffer);
     const notificationCount = await prisma.notification.count();
     const applicationName = `review-race-${randomUUID()}`;
@@ -116,7 +116,7 @@ describe('Manual payments and allocation on isolated Postgres', () => {
       await blocker.query('UPDATE public.booking SET booking_status=\'REJECTED\' WHERE booking_id=$1', [trip.id]);
       const command = operation === 'OFFER'
         ? reviews.recordOutsourcedDetails(actorUserId, trip.id, { ...initialOffer, vehicleProvider: 'Changed synthetic provider' })
-        : reviews.decide(customerUserId, trip.id, { decision: BookingReviewDecision.APPROVE });
+        : reviews.decide(customerUserId, trip.id, { decision: BookingReviewDecision.APPROVE, offerVersion: 1 });
       pending = command.then(() => ({ status: 'success' }), error => ({ status: 'rejected', error })).finally(() => { settled = true; });
       let waiting = false;
       const deadline = Date.now() + 3000;
@@ -141,6 +141,56 @@ describe('Manual payments and allocation on isolated Postgres', () => {
       await worker.$disconnect();
     }
   }, 15_000);
+
+  it('serializes offer revisions, binds consent to the latest version and preserves history', async () => {
+    const trip = await booking(29);
+    await prisma.booking.update({ where: { id: trip.id }, data: { bookingStatus: BookingStatus.BOOKING_REVIEW } });
+    const reviews = new BookingReviewsService(prisma as never);
+    const offer = { expectedVersion: 0, customerTerms: 'Synthetic pickup included', vehicleModel: 'Synthetic van', plateNumber: 'REVIEW-TEST', vehicleProvider: 'Synthetic provider', driverName: 'Synthetic Driver', driverContact: 'Synthetic contact', agreedCost: 1000 };
+    await reviews.recordOutsourcedDetails(actorUserId, trip.id, offer);
+    const results = await Promise.allSettled([
+      reviews.recordOutsourcedDetails(actorUserId, trip.id, { ...offer, expectedVersion: 1, vehicleProvider: 'Revision A' }),
+      reviews.recordOutsourcedDetails(actorUserId, trip.id, { ...offer, expectedVersion: 1, vehicleProvider: 'Revision B' }),
+    ]);
+    expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter(result => result.status === 'rejected')).toEqual([expect.objectContaining({ reason: expect.objectContaining({ status: 409 }) })]);
+    await expect(reviews.decide(customerUserId, trip.id, { decision: BookingReviewDecision.APPROVE, offerVersion: 1 })).rejects.toMatchObject({ status: 409 });
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: trip.id } })).bookingStatus).toBe(BookingStatus.BOOKING_REVIEW);
+    const decision = { decision: BookingReviewDecision.APPROVE, offerVersion: 2 };
+    await reviews.decide(customerUserId, trip.id, decision);
+    await reviews.decide(customerUserId, trip.id, decision);
+    expect(await prisma.bookingReviewEvent.count({ where: { bookingId: trip.id, action: 'CUSTOMER_APPROVED' } })).toBe(1);
+    expect(await prisma.bookingTransition.count({ where: { bookingId: trip.id } })).toBe(1);
+    const history = await prisma.bookingReviewEvent.findMany({ where: { bookingId: trip.id, action: 'OFFER_RECORDED' }, orderBy: { offerVersion: 'asc' } });
+    expect(history.map(event => event.offerVersion)).toEqual([1, 2]);
+    expect(history[0].snapshot).toMatchObject({ vehicleProvider: 'Synthetic provider' });
+    await expect(prisma.bookingReviewEvent.update({ where: { id: history[0].id }, data: { action: 'STAFF_REJECTED' } })).rejects.toThrow();
+    await expect(prisma.bookingReviewEvent.delete({ where: { id: history[0].id } })).rejects.toThrow();
+    await expect(prisma.$executeRaw`TRUNCATE TABLE public.booking_review_event`).rejects.toThrow();
+    expect(await prisma.bookingAssignment.count({ where: { bookingId: trip.id } })).toBe(0);
+  });
+
+  it('rolls back offer replacement when the immutable history insert fails', async () => {
+    const trip = await booking(30);
+    await prisma.booking.update({ where: { id: trip.id }, data: { bookingStatus: BookingStatus.BOOKING_REVIEW } });
+    const offer = { expectedVersion: 0, customerTerms: 'Synthetic terms', vehicleModel: 'Synthetic van', plateNumber: 'ROLLBACK-TEST', vehicleProvider: 'Original provider', driverName: 'Synthetic Driver', driverContact: 'Synthetic contact', agreedCost: 1000 };
+    await new BookingReviewsService(prisma as never).recordOutsourcedDetails(actorUserId, trip.id, offer);
+    const notificationCount = await prisma.notification.count();
+    const failing = new BookingReviewsService({ $transaction: (work: (tx: Prisma.TransactionClient) => Promise<unknown>) => prisma.$transaction(tx => work(new Proxy(tx, { get(target, key) {
+      if (key === 'bookingReviewEvent') return new Proxy(target.bookingReviewEvent, { get(delegate, method) {
+        if (method === 'create') return async () => { throw new Error('Synthetic review history failure'); };
+        return Reflect.get(delegate, method);
+      } });
+      return Reflect.get(target, key);
+    } }))) } as never);
+    await expect(failing.recordOutsourcedDetails(actorUserId, trip.id, { ...offer, expectedVersion: 1, vehicleProvider: 'Should roll back' })).rejects.toThrow('Synthetic review history failure');
+    expect(await prisma.outsourcedDetails.findUniqueOrThrow({ where: { bookingId: trip.id } })).toMatchObject({ version: 1, vehicleProvider: 'Original provider' });
+    expect(await prisma.bookingReviewEvent.count({ where: { bookingId: trip.id } })).toBe(1);
+    expect(await prisma.notification.count()).toBe(notificationCount);
+    await expect(failing.decide(customerUserId, trip.id, { decision: BookingReviewDecision.APPROVE, offerVersion: 1 })).rejects.toThrow('Synthetic review history failure');
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: trip.id } })).bookingStatus).toBe(BookingStatus.BOOKING_REVIEW);
+    expect(await prisma.bookingTransition.count({ where: { bookingId: trip.id } })).toBe(0);
+  });
 
   it.each([BookingSalesChannel.ONLINE, BookingSalesChannel.LEGACY_UNKNOWN])('blocks manual receipts at service and database boundaries for %s', async (salesChannel) => {
     const trip = await booking(20, 8, new Date('2098-01-01'), salesChannel);

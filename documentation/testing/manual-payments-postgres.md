@@ -2,6 +2,14 @@
 
 ## Current evidence
 
+November 30 versioned-consent rehearsal: all 12 migrations applied to a new
+disposable local database and all 25 PostgreSQL cases passed after correcting a
+history-delegate test fixture. A separate legacy-database copy verified current
+offer capture without fabricated consent. This also executes the previously
+pending rejected-command audit and controlled review-lock cases described below.
+See [the complete record](./review-consent-rehearsal.md). Hosted migrations remain
+unapplied by this rehearsal.
+
 November 30 Booking Review follow-up: two authored cases hold a booking row lock
 while an offer update or Customer decision waits, then commit resolution and
 verify the waiting command cannot change the resolved review or offer. These

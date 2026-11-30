@@ -1,5 +1,6 @@
 import {
   IsNotEmpty,
+  IsInt,
   IsNumber,
   IsString,
   MaxLength,
@@ -10,6 +11,8 @@ import { Transform } from 'class-transformer';
 const trim = ({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value;
 
 export class RecordOutsourcedDetailsDto {
+  @IsInt() @Min(0) expectedVersion!: number;
+  @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(2000) customerTerms!: string;
   @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(150) vehicleModel!: string;
   @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(30) plateNumber!: string;
   @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(150) vehicleProvider!: string;

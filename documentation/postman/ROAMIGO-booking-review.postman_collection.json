@@ -473,6 +473,18 @@
                   "});"
                 ]
               }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const reviewOffer = pm.response.json().outsourcedDetails;",
+                  "  pm.collectionVariables.set('reviewExpectedVersion', reviewOffer ? reviewOffer.version : 0);",
+                  "}"
+                ]
+              }
             }
           ],
           "request": {
@@ -540,7 +552,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"vehicleModel\": \"Toyota Hiace\",\n  \"plateNumber\": \"ABC 1234\",\n  \"vehicleProvider\": \"Partner Transport Services\",\n  \"driverName\": \"Juan Dela Cruz\",\n  \"driverContact\": \"09171234567\",\n  \"agreedCost\": 4500\n}"
+              "raw": "{\n  \"expectedVersion\": {{reviewExpectedVersion}},\n  \"customerTerms\": \"Synthetic pickup included. Review the agreed itinerary before approval.\",\n  \"vehicleModel\": \"Toyota Hiace\",\n  \"plateNumber\": \"ABC 1234\",\n  \"vehicleProvider\": \"Partner Transport Services\",\n  \"driverName\": \"Juan Dela Cruz\",\n  \"driverContact\": \"09171234567\",\n  \"agreedCost\": 4500\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/staff/booking-reviews/{{bookingId}}/outsourced-details",
@@ -554,7 +566,8 @@
                 "outsourced-details"
               ]
             }
-          }
+          },
+          "description": "\nRead the current Staff review first. reviewExpectedVersion is zero only when no offer exists; reload after a conflict or uncertain save."
         }
       ]
     },
@@ -578,6 +591,18 @@
                   "  pm.expect(data.outsourcedDetails.driverName).to.eql('Juan Dela Cruz');",
                   "  pm.expect(data.outsourcedDetails).not.to.have.property('agreedCost');",
                   "});"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const reviewOffer = pm.response.json().outsourcedDetails;",
+                  "  if (reviewOffer) pm.collectionVariables.set('reviewOfferVersion', reviewOffer.version); else pm.collectionVariables.unset('reviewOfferVersion');",
+                  "}"
                 ]
               }
             }
@@ -644,7 +669,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"decision\": \"APPROVE\"\n}"
+              "raw": "{\n  \"decision\": \"APPROVE\",\n  \"offerVersion\": {{reviewOfferVersion}}\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/bookings/{{bookingId}}/review-decision",
@@ -657,11 +682,12 @@
                 "review-decision"
               ]
             }
-          }
+          },
+          "description": "\nRead the Customer booking first and review its offer, quote and terms. Send that displayed reviewOfferVersion. Omit offerVersion only for REJECT before an offer exists."
         },
         {
           "name": "Alternative - Reject Outsourced Details",
-          "description": "Use a fresh BOOKING_REVIEW booking. Do not run this after approval.",
+          "description": "Use a fresh BOOKING_REVIEW booking. Do not run this after approval.\nRead the Customer booking first and review its offer, quote and terms. Send that displayed reviewOfferVersion. Omit offerVersion only for REJECT before an offer exists.",
           "event": [
             {
               "listen": "test",
@@ -697,7 +723,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"decision\": \"REJECT\"\n}"
+              "raw": "{\n  \"decision\": \"REJECT\",\n  \"offerVersion\": {{reviewOfferVersion}}\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/bookings/{{bookingId}}/review-decision",

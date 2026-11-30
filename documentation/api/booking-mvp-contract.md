@@ -46,7 +46,9 @@ Booking submission itself remains payment-independent.
   `limit` defaults to 20 and is capped at 50.
 - `GET /bookings/:bookingId` returns only a booking owned by the caller. A
   cross-customer ID returns `404`.
-- `POST /bookings/:bookingId/review-decision` accepts `APPROVE` or `REJECT`.
+- `POST /bookings/:bookingId/review-decision` accepts `APPROVE` or `REJECT`
+  with the displayed `offerVersion` when an offer exists. A stale version returns
+  `409`; matching retries return the recorded decision without another mutation.
   Approval requires recorded outsourced details and moves the booking to
   `AWAITING_PAYMENT`; rejection moves it to `CANCELLED`.
 
@@ -57,6 +59,9 @@ Booking submission itself remains payment-independent.
 - `PUT /staff/booking-reviews/:bookingId/outsourced-details` records or replaces
   the external provider, vehicle, Driver, contact, and agreed cost. It does not
   create company `Vehicle`, `Driver`, `Staff`, or `BookingAssignment` records.
+  It requires `expectedVersion` (zero initially) and nonblank `customerTerms`.
+  See [offer versions and consent](./booking-review-consent.md) for request,
+  history, retry and coordinated deployment requirements.
 - `POST /staff/booking-reviews/:bookingId/reject` marks a review `REJECTED` when
   Staff cannot secure a suitable external resource.
 
