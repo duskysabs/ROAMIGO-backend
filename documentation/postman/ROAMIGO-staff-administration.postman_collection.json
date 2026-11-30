@@ -26,17 +26,29 @@
             }
           ],
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{newStaffEmail}}\",\n  \"password\": \"{{newStaffPassword}}\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/auth/signup",
-              "host": ["{{baseUrl}}"],
-              "path": ["auth", "signup"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "signup"
+              ]
             }
           }
         },
@@ -57,17 +69,29 @@
             }
           ],
           "request": {
-            "auth": { "type": "noauth" },
+            "auth": {
+              "type": "noauth"
+            },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"email\": \"{{staffEmail}}\",\n  \"password\": \"{{staffPassword}}\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/auth/login",
-              "host": ["{{baseUrl}}"],
-              "path": ["auth", "login"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
             }
           }
         }
@@ -89,7 +113,8 @@
                   "pm.expect(body.employmentStatus).to.eql('ACTIVE');",
                   "pm.expect(body.user.role).to.eql('STAFF');",
                   "pm.expect(body.user.accountStatus).to.eql('ACTIVE');",
-                  "pm.environment.set('managedStaffId', body.id);"
+                  "pm.environment.set('managedStaffId', body.id);",
+                  "if (body.id) pm.environment.set('driverStaffId', body.id);"
                 ],
                 "type": "text/javascript"
               }
@@ -98,18 +123,34 @@
           "request": {
             "auth": {
               "type": "bearer",
-              "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }]
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"userId\": \"{{newStaffUserId}}\",\n  \"firstName\": \"Mina\",\n  \"lastName\": \"Santos\",\n  \"phoneNumber\": \"+639171234567\",\n  \"birthDate\": \"1998-04-12\",\n  \"homeAddress\": \"Baguio City\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/admin/staff",
-              "host": ["{{baseUrl}}"],
-              "path": ["admin", "staff"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "staff"
+              ]
             }
           }
         }
@@ -137,17 +178,34 @@
           "request": {
             "auth": {
               "type": "bearer",
-              "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }]
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "method": "GET",
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/admin/staff?page=1&limit=20",
-              "host": ["{{baseUrl}}"],
-              "path": ["admin", "staff"],
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "staff"
+              ],
               "query": [
-                { "key": "page", "value": "1" },
-                { "key": "limit", "value": "20" }
+                {
+                  "key": "page",
+                  "value": "1"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                }
               ]
             }
           }
@@ -169,14 +227,26 @@
           "request": {
             "auth": {
               "type": "bearer",
-              "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }]
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "method": "GET",
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/admin/staff/{{managedStaffId}}",
-              "host": ["{{baseUrl}}"],
-              "path": ["admin", "staff", "{{managedStaffId}}"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "staff",
+                "{{managedStaffId}}"
+              ]
             }
           }
         },
@@ -197,18 +267,36 @@
           "request": {
             "auth": {
               "type": "bearer",
-              "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }]
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"phoneNumber\": \"+639181234567\",\n  \"homeAddress\": \"Updated Baguio address\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/admin/staff/{{managedStaffId}}/profile",
-              "host": ["{{baseUrl}}"],
-              "path": ["admin", "staff", "{{managedStaffId}}", "profile"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "staff",
+                "{{managedStaffId}}",
+                "profile"
+              ]
             }
           }
         }
@@ -236,15 +324,36 @@
           "request": {
             "auth": {
               "type": "bearer",
-              "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }]
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"employmentStatus\": \"SUSPENDED\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employmentStatus\": \"SUSPENDED\"\n}"
+            },
             "url": {
               "raw": "{{baseUrl}}/admin/staff/{{managedStaffId}}/employment-status",
-              "host": ["{{baseUrl}}"],
-              "path": ["admin", "staff", "{{managedStaffId}}", "employment-status"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "staff",
+                "{{managedStaffId}}",
+                "employment-status"
+              ]
             }
           }
         },
@@ -267,15 +376,36 @@
           "request": {
             "auth": {
               "type": "bearer",
-              "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }]
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"employmentStatus\": \"ACTIVE\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employmentStatus\": \"ACTIVE\"\n}"
+            },
             "url": {
               "raw": "{{baseUrl}}/admin/staff/{{managedStaffId}}/employment-status",
-              "host": ["{{baseUrl}}"],
-              "path": ["admin", "staff", "{{managedStaffId}}", "employment-status"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "staff",
+                "{{managedStaffId}}",
+                "employment-status"
+              ]
             }
           }
         }
@@ -303,15 +433,36 @@
           "request": {
             "auth": {
               "type": "bearer",
-              "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }]
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{staffToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"employmentStatus\": \"INACTIVE\"\n}" },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employmentStatus\": \"INACTIVE\"\n}"
+            },
             "url": {
               "raw": "{{baseUrl}}/admin/staff/{{managedStaffId}}/employment-status",
-              "host": ["{{baseUrl}}"],
-              "path": ["admin", "staff", "{{managedStaffId}}", "employment-status"]
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "admin",
+                "staff",
+                "{{managedStaffId}}",
+                "employment-status"
+              ]
             }
           }
         }

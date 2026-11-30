@@ -23,6 +23,8 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "test:postgres": "vitest run --config ./vitest.config.postgres.ts",
+    "postman:showcase": "node scripts/build-postman-showcase.mjs",
+    "postman:coverage": "node scripts/check-postman-coverage.mjs",
     "paymongo:check-config": "tsx scripts/check-paymongo-test-config.ts",
     "driver:expire-responses": "tsx scripts/process-expired-driver-responses.ts",
     "demo:bootstrap-admin": "tsx scripts/bootstrap-demo-admin.ts",
