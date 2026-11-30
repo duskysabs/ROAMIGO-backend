@@ -93,8 +93,8 @@ describe('Manual payment HTTP boundaries', () => {
 
   it('denies anonymous, Customer and Driver reconciliation requests', async () => {
     const endpoint = `/staff/bookings/${id}/payments/paymongo/reconcile`;
-    getUser.mockRejectedValueOnce(new UnauthorizedException());
     await request(app.getHttpServer()).post(endpoint).send({ reason: 'Missing callback' }).expect(401);
+    expect(getUser).not.toHaveBeenCalled();
     for (const role of [UserRole.CUSTOMER, UserRole.DRIVER]) {
       getUser.mockResolvedValue({ id, profile: { role } });
       await request(app.getHttpServer()).post(endpoint).set('Authorization', 'Bearer token').send({ reason: 'Missing callback' }).expect(403);

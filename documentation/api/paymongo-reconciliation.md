@@ -39,10 +39,21 @@ No frontend control is added in this first backend support slice.
 
 ## Verification
 
-Source/diff review only. New unit, HTTP and PostgreSQL cases are authored but
-not run. No provider calls, hosted migration or live-payment test was performed
-for this change. Earlier sandbox results cover the merged checkout baseline,
-not this new support command.
+Verified November 30, 2026: the user ran 22 focused unit tests, 13 payment HTTP
+tests, lint and build successfully on the reconciliation branch. The HTTP test
+setup was corrected so an anonymous request does not leave an unused one-time
+authentication rejection queued for the next authenticated request.
+
+A fresh disposable local PostgreSQL database applied all 16 migrations and
+passed all 27 integration tests. The reconciliation case verified audit-failure
+rollback, recovery before a webhook arrives, a delayed signed webhook racing a
+reconciliation retry, one payment/handoff, separate USER/SYSTEM evidence and
+immutable audit records. Provider HTTP was stubbed in this database suite.
+The existing pg concurrent-query deprecation warning remains nonfatal.
+
+No real provider calls, hosted migration or live support-command verification
+was performed for this change. Earlier sandbox results cover the merged
+checkout baseline, not this new support command.
 
 ```bash
 npm test -- test/unit/paymongo.service.spec.ts test/unit/booking-command-audit.spec.ts
