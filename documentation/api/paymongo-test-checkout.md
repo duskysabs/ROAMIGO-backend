@@ -47,15 +47,29 @@ DOTENV_CONFIG_PATH=../../.env npm run paymongo:check-config
 ```
 
 This diagnostic prints no key values and does not prove provider credentials or
-webhook delivery. The current local configuration has no PayMongo test secret or
-webhook signing secret. Real provider verification is blocked until those are
-configured and a test webhook has a publicly reachable HTTPS domain endpoint.
-No hosted migration, key storage in source, public tunnel or deployment was added.
+webhook delivery. The ignored local test secret was accepted by PayMongo during
+the November 30, 2026 rehearsal. A temporary test webhook signing secret and
+localhost return URLs were supplied only to the rehearsal process. The temporary
+webhook was disabled and its restricted HTTPS tunnel stopped after verification.
+No hosted migration, key storage in source or deployment was performed.
 
 New focused and PostgreSQL cases cover Customer/Driver restrictions, checkout
 reuse, system attribution, signed concurrent webhook handling, one durable handoff,
 immutable webhook evidence and active-checkout cancellation denial. These new
-checks, lint/build and browser verification are not run for this follow-up.
+checks passed: 44 focused unit tests, 18 HTTP tests, lint and build. A fresh local
+PostgreSQL database applied all 14 migrations and passed 26 database tests.
+
+The actual provider sandbox rehearsal also passed. The Customer opened hosted
+card checkout from the booking page and paid a synthetic PHP 1,200.00 quote using
+a provider test card. PayMongo delivered a signed webhook through an ingress that
+exposed only POST `/webhooks/paymongo/test`. The return page read the stored
+DISPATCHED state, and booking details showed Paid and Assigned. Database evidence
+contained one payment, one webhook event, one durable assignment request, one
+assignment and one SYSTEM paid audit. Replaying the received signed event returned
+duplicate acknowledgement without changing those counts. Unsigned requests were
+rejected and other ingress routes returned 404. All records were in a disposable
+local database. This verifies sandbox card checkout, not live payments, wallets,
+refunds, cancellation recovery or deployment readiness.
 
 Provider references: [Hosted Checkout](https://docs.paymongo.com/docs/payment-channels-hosted-checkout),
 [signature setup](https://docs.paymongo.com/docs/developer-tools-webhook-setup-management),
