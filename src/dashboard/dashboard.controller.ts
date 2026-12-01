@@ -17,4 +17,11 @@ export class DashboardController {
   ) {
     return this.dashboard.summary(request.user!.id, query.limit);
   }
+  @Get('booking')
+  @Roles(UserRole.ADMIN, UserRole.STAFF)
+  booking(@Req() request: AuthenticatedRequest) { return this.dashboard.booking(request.user!.id); }
+
+  @Get('accounting')
+  @Roles(UserRole.ADMIN, UserRole.STAFF)
+  accounting(@Req() request: AuthenticatedRequest) { return this.dashboard.accounting(request.user!.id); }
 }
