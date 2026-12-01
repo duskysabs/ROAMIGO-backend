@@ -11791,102 +11791,23 @@
       "item": [
         {
           "name": "Liveness",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Live', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('ok'); });"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [],
-            "url": "{{baseUrl}}/health/live",
-            "description": "Process liveness; does not query the database."
-          }
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Live', () => { pm.response.to.have.status(200); pm.expect(pm.response.json().status).to.eql('ok'); });"] } }],
+          "request": { "method": "GET", "auth": { "type": "noauth" }, "header": [], "url": "{{baseUrl}}/health/live", "description": "Process liveness; does not query the database." }
         },
         {
           "name": "Readiness",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Ready or safely unavailable', () => pm.expect([200,503]).to.include(pm.response.code));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [],
-            "url": "{{baseUrl}}/health/ready",
-            "description": "Database and schema readiness without exposing provider details."
-          }
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Ready or safely unavailable', () => pm.expect([200,503]).to.include(pm.response.code));"] } }],
+          "request": { "method": "GET", "auth": { "type": "noauth" }, "header": [], "url": "{{baseUrl}}/health/ready", "description": "Database and schema readiness without exposing provider details." }
         },
         {
           "name": "Staff dashboard summary",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Dashboard summary', () => { pm.response.to.have.status(200); const body=pm.response.json(); pm.expect(body).to.have.keys('asOf','bookings','accounting','overdueUnpaid','assignments'); });"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{staffToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "header": [],
-            "url": "{{baseUrl}}/staff/dashboard/summary?limit=10",
-            "description": "Bounded operational snapshot for active non-Driver Staff and Administrators."
-          }
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Dashboard summary', () => { pm.response.to.have.status(200); const body=pm.response.json(); pm.expect(body).to.have.keys('asOf','bookings','accounting','overdueUnpaid','assignments'); });"] } }],
+          "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] }, "header": [], "url": "{{baseUrl}}/staff/dashboard/summary?limit=10", "description": "Bounded operational snapshot for active non-Driver Staff and Administrators." }
         },
         {
           "name": "Missing auth: staff dashboard summary",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Authentication required', () => pm.response.to.have.status(401));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [],
-            "url": "{{baseUrl}}/staff/dashboard/summary",
-            "description": "Protected endpoint denial check."
-          }
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Authentication required', () => pm.response.to.have.status(401));"] } }],
+          "request": { "method": "GET", "auth": { "type": "noauth" }, "header": [], "url": "{{baseUrl}}/staff/dashboard/summary", "description": "Protected endpoint denial check." }
         }
       ]
     },
@@ -11895,204 +11816,33 @@
       "item": [
         {
           "name": "Driver current turnaround",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Current turnaround', () => pm.expect([200,404]).to.include(pm.response.code));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{driverToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "header": [],
-            "url": "{{baseUrl}}/driver/turnarounds/current"
-          }
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Current turnaround', () => pm.expect([200,404]).to.include(pm.response.code));"] } }],
+          "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{driverToken}}", "type": "string" }] }, "header": [], "url": "{{baseUrl}}/driver/turnarounds/current" }
         },
         {
           "name": "Driver complete cleaning",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Checklist accepted', () => pm.response.to.have.status(201));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{driverToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "header": [],
-            "url": "{{baseUrl}}/driver/turnarounds/{{turnaroundId}}/items/{{turnaroundItem}}/complete"
-          }
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Checklist accepted', () => pm.response.to.have.status(201));"] } }],
+          "request": { "method": "POST", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{driverToken}}", "type": "string" }] }, "header": [], "url": "{{baseUrl}}/driver/turnarounds/{{turnaroundId}}/items/{{turnaroundItem}}/complete" }
         },
         {
           "name": "Driver report turnaround issue",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Issue recorded', () => pm.response.to.have.status(201));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{driverToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\"description\":\"Synthetic inspection concern\"}"
-            },
-            "url": "{{baseUrl}}/driver/turnarounds/{{turnaroundId}}/report-issue"
-          }
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Issue recorded', () => pm.response.to.have.status(201));"] } }],
+          "request": { "method": "POST", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{driverToken}}", "type": "string" }] }, "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"description\":\"Synthetic inspection concern\"}" }, "url": "{{baseUrl}}/driver/turnarounds/{{turnaroundId}}/report-issue" }
         },
         {
           "name": "Staff turnaround queue",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Queue loaded', () => pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{staffToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "header": [],
-            "url": "{{baseUrl}}/staff/turnarounds?limit=20"
-          }
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Queue loaded', () => pm.response.to.have.status(200));"] } }],
+          "request": { "method": "GET", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] }, "header": [], "url": "{{baseUrl}}/staff/turnarounds?limit=20" }
         },
         {
           "name": "Staff resolve turnaround issue",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Issue resolution accepted', () => pm.response.to.have.status(201));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{staffToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\"reason\":\"Synthetic issue inspected and cleared\"}"
-            },
-            "url": "{{baseUrl}}/staff/turnarounds/{{turnaroundId}}/resolve-issue"
-          }
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Issue resolution accepted', () => pm.response.to.have.status(201));"] } }],
+          "request": { "method": "POST", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] }, "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"reason\":\"Synthetic issue inspected and cleared\"}" }, "url": "{{baseUrl}}/staff/turnarounds/{{turnaroundId}}/resolve-issue" }
         },
         {
           "name": "Staff release turnaround",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Release accepted', () => pm.response.to.have.status(201));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "bearer",
-              "bearer": [
-                {
-                  "key": "token",
-                  "value": "{{staffToken}}",
-                  "type": "string"
-                }
-              ]
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\"reason\":\"Cleaning, inspection and refueling reviewed\"}"
-            },
-            "url": "{{baseUrl}}/staff/turnarounds/{{turnaroundId}}/release"
-          }
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('Release accepted', () => pm.response.to.have.status(201));"] } }],
+          "request": { "method": "POST", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] }, "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"reason\":\"Cleaning, inspection and refueling reviewed\"}" }, "url": "{{baseUrl}}/staff/turnarounds/{{turnaroundId}}/release" }
         }
       ]
     },
