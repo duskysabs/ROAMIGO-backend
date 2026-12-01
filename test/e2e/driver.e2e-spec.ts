@@ -6,6 +6,8 @@ import { AuthService } from '../../src/auth/auth.service.js';
 import { UserRole } from '../../src/generated/prisma/enums.js';
 import { DriverController, DriverResponseController, TripCompletionController } from '../../src/driver/driver.controller.js';
 import { DriverService } from '../../src/driver/driver.service.js';
+import { DriverTurnaroundController, StaffTurnaroundController } from '../../src/driver/turnaround.controller.js';
+import { TurnaroundService } from '../../src/driver/turnaround.service.js';
 import { PaymentsController } from '../../src/payments/payments.controller.js';
 import { PaymentsService } from '../../src/payments/payments.service.js';
 import { PaymongoService } from '../../src/payments/paymongo.service.js';
@@ -15,12 +17,13 @@ describe('Driver HTTP access and command validation', () => {
   const id = '00000000-0000-4000-8000-000000000001';
   const getUser = vi.fn();
   const drivers = { me: vi.fn(), list: vi.fn(), detail: vi.fn(), navigation: vi.fn(), act: vi.fn(), processExpired: vi.fn(), completion: vi.fn() };
+  const turnarounds = { current: vi.fn(), completeItem: vi.fn(), reportIssue: vi.fn(), list: vi.fn(), resolveIssue: vi.fn(), release: vi.fn() };
   const payments = { pending: vi.fn() };
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({
-      controllers: [DriverController, DriverResponseController, TripCompletionController, PaymentsController],
-      providers: [ { provide: AuthService, useValue: { getUser } }, { provide: DriverService, useValue: drivers }, { provide: PaymentsService, useValue: payments }, { provide: PaymongoService, useValue: {} } ],
+      controllers: [DriverController, DriverResponseController, TripCompletionController, DriverTurnaroundController, StaffTurnaroundController, PaymentsController],
+      providers: [ { provide: AuthService, useValue: { getUser } }, { provide: DriverService, useValue: drivers }, { provide: TurnaroundService, useValue: turnarounds }, { provide: PaymentsService, useValue: payments }, { provide: PaymongoService, useValue: {} } ],
     }).compile();
     app = module.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
@@ -78,5 +81,28 @@ describe('Driver HTTP access and command validation', () => {
     drivers.processExpired.mockResolvedValue({ processed: 0, outcomes: [] });
     await request(app.getHttpServer()).post('/staff/driver-responses/process-expired').set('Authorization', 'Bearer token').send({ limit: 20 }).expect(201);
     expect(drivers.processExpired).toHaveBeenCalledWith('operator', 20);
+  });
+
+  it('allows only the Driver to complete validated turnaround checklist items', async () => {
+    getUser.mockResolvedValue({ id: 'driver-user', isDriver: true, profile: { role: UserRole.STAFF } });
+    turnarounds.completeItem.mockResolvedValue({ id, status: 'OPEN' });
+    await request(app.getHttpServer()).post(`/driver/turnarounds/${id}/items/CLEANING/complete`)
+      .set('Authorization', 'Bearer token').send({}).expect(201);
+    expect(turnarounds.completeItem).toHaveBeenCalledWith('driver-user', id, 'CLEANING');
+    await request(app.getHttpServer()).post(`/driver/turnarounds/${id}/items/INVENTED/complete`)
+      .set('Authorization', 'Bearer token').send({}).expect(400);
+  });
+
+  it('keeps turnaround release restricted to non-driver Staff with a reason', async () => {
+    getUser.mockResolvedValue({ id: 'driver-user', isDriver: true, profile: { role: UserRole.STAFF } });
+    await request(app.getHttpServer()).post(`/staff/turnarounds/${id}/release`)
+      .set('Authorization', 'Bearer token').send({ reason: 'All checks passed' }).expect(403);
+    getUser.mockResolvedValue({ id: 'operator', isDriver: false, profile: { role: UserRole.STAFF } });
+    await request(app.getHttpServer()).post(`/staff/turnarounds/${id}/release`)
+      .set('Authorization', 'Bearer token').send({ reason: 'x' }).expect(400);
+    turnarounds.release.mockResolvedValue({ id, status: 'RELEASED' });
+    await request(app.getHttpServer()).post(`/staff/turnarounds/${id}/release`)
+      .set('Authorization', 'Bearer token').send({ reason: 'All checks passed' }).expect(201);
+    expect(turnarounds.release).toHaveBeenCalledWith('operator', id, 'All checks passed');
   });
 });

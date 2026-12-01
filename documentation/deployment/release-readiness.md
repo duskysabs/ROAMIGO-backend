@@ -1,7 +1,7 @@
 # Release readiness
 
-Reviewed November 30, 2026 against backend `dev` 2f68bd8 and frontend
-`development` 1840568. Working requirements baseline: Capstone Documentation
+Reviewed December 1, 2026 against the current backend turnaround candidate and
+frontend `development` 1840568. Working requirements baseline: Capstone Documentation
 (3).pdf and [requirement matrix](../testing/capstone-release-matrix.md).
 
 The goal is a deployed, capstone-aligned system. A restricted hosted sandbox is
@@ -17,8 +17,8 @@ current delivery order and release gates.
 | Review coordination | Backend #84/#85/#87 and frontend #28/#31: serialized commands, versioned consent, claims and Admin recovery; browser and database verification | Original request/failure history and explicit close/expiry outcomes under #18 |
 | Payments | Backend #67 and frontend #32: actual test-card checkout, signed webhook, truthful return and duplicate-safe allocation; #91 adds operator reconciliation of known paid sessions; manual full-payment path also exists | Unknown-session recovery, provider expiry/cancellation, deadlines, balance policy and paid aftercare |
 | Admin pricing | Backend #78 and frontend #23: confirmed atomic switch, active/history tables, browser switch/restoration and immutable audit | Deterministic fallback is not RFR acceptance |
-| Driver execution | Owned backend trip APIs, dispatch/recovery and completion holds | Dedicated Driver interface and end-to-end operational acceptance |
-| Fleet and Accounting | Core live APIs and selected connected operational queues | Some frontend sections still use fixtures; maintenance and turnaround release remain |
+| Driver execution | Owned backend trip APIs, dispatch/recovery, completion holds and authorized checklist-based release | Dedicated Driver interface and end-to-end operational acceptance |
+| Fleet and Accounting | Core live APIs, selected connected operational queues and normal turnaround release | Some frontend sections still use fixtures; maintenance and exceptional recovery remain |
 
 Combined verification before payment merge: 466 backend unit tests, 112 HTTP
 tests, lint/build; a fresh local PostgreSQL database applied 15 migrations and
@@ -36,6 +36,13 @@ checks. The support command has not been verified against the actual provider.
 These are local and sandbox results. No hosted application migration, live
 payment activation, backup restore or production load acceptance is established.
 
+December 1 turnaround candidate verification: build and lint passed, along with
+510 unit tests and 132 database-free HTTP tests. A fresh PostgreSQL 17 database
+applied all 19 migrations and passed all 30 integration cases, including the
+trip-completion-to-readiness release and direct-override denial. All 101 API
+routes have asserted Postman inventory coverage. This remains local evidence;
+the hosted migration and presentation rehearsal are still required.
+
 ## Ordered work and gates
 
 1. Reconcile issues and requirement evidence. Close only scoped completed issues;
@@ -47,8 +54,9 @@ payment activation, backup restore or production load acceptance is established.
 3. Implement the Driver interface on existing owned APIs. Verify assignment
    viewing, acknowledge/decline, navigation and trip progression with role and
    record isolation. Do not add GPS or self-drive scope.
-4. Complete assignment recovery and turnaround (#17/#25/#28), with approved
-   release rules and a full trip-to-readiness rehearsal.
+4. Rehearse assignment recovery and the implemented normal turnaround release
+   path (#17/#25/#28); configurable checklists, maintenance escalation and
+   exceptional recovery remain separate acceptance decisions.
 5. Resolve required preview screens. Connect them to actual data or explicitly
    exclude and label them in the restricted sandbox release. Fabricated reports
    and fixture totals must not be presented as operational records.

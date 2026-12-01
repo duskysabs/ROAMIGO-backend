@@ -14,6 +14,8 @@ import { VehicleTypesService } from '../../src/vehicle-types/vehicle-types.servi
 import { PricingConfigurationsService } from '../../src/pricing/pricing-configurations.service.js';
 import { BookingOptionsService } from '../../src/booking-options/booking-options.service.js';
 import { DriverService } from '../../src/driver/driver.service.js';
+import { TurnaroundService } from '../../src/driver/turnaround.service.js';
+import { TurnaroundItem } from '../../src/driver/dto/turnaround.dto.js';
 import { BookingCommandAuditService } from '../../src/booking-audit/booking-command-audit.service.js';
 import { BookingTransitionConflict } from '../../src/bookings/booking-transition.policy.js';
 import { BookingReviewsService } from '../../src/bookings/booking-reviews.service.js';
@@ -33,6 +35,7 @@ const assignments = new AssignmentsService(prisma as never);
 const payments = new PaymentsService(prisma as never, assignments);
 const cancellations = new UnpaidCancellationsService(prisma as never);
 const drivers = new DriverService(prisma as never, assignments);
+const turnarounds = new TurnaroundService(prisma as never);
 const actorUserId = randomUUID();
 const customerUserId = randomUUID();
 const driverUserId = randomUUID();
@@ -548,6 +551,18 @@ describe('Manual payments and allocation on isolated Postgres', () => {
     await expect(prisma.travelSlip.update({ where: { id: completion.id }, data: { remarks: 'Changed afterwards' } })).rejects.toBeDefined();
     await expect(prisma.vehicle.update({ where: { id: active.vehicleId }, data: { vehicleStatus: VehicleStatus.AVAILABLE } })).rejects.toBeDefined();
     await expect(prisma.driver.update({ where: { id: active.driverId }, data: { driverStatus: DriverStatus.AVAILABLE } })).rejects.toBeDefined();
+    const turnaround = await turnarounds.current(actor);
+    await turnarounds.completeItem(actor, turnaround.id, TurnaroundItem.CLEANING);
+    await turnarounds.completeItem(actor, turnaround.id, TurnaroundItem.INSPECTION);
+    await turnarounds.completeItem(actor, turnaround.id, TurnaroundItem.REFUELING);
+    await turnarounds.release(actorUserId, turnaround.id, 'Synthetic readiness review complete');
+    await turnarounds.release(actorUserId, turnaround.id, 'Synthetic retry returns existing release');
+    expect((await prisma.resourceHold.findUniqueOrThrow({ where: { assignmentId: active.id } })).releasedAt).not.toBeNull();
+    expect((await prisma.vehicle.findUniqueOrThrow({ where: { id: active.vehicleId } })).vehicleStatus).toBe(VehicleStatus.AVAILABLE);
+    expect((await prisma.driver.findUniqueOrThrow({ where: { id: active.driverId } })).driverStatus).toBe(DriverStatus.AVAILABLE);
+    expect(await prisma.turnaroundEvent.count({ where: { turnaroundId: turnaround.id, action: 'RELEASED' } })).toBe(1);
+    const releaseEvent = await prisma.turnaroundEvent.findFirstOrThrow({ where: { turnaroundId: turnaround.id, action: 'RELEASED' } });
+    await expect(prisma.turnaroundEvent.update({ where: { id: releaseEvent.id }, data: { reason: 'Rewritten' } })).rejects.toBeDefined();
   });
 
   it('denies direct shared-role access to application records', async () => {

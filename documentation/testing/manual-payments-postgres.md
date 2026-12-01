@@ -2,6 +2,13 @@
 
 ## Current evidence
 
+December 1 turnaround release rehearsal: all 19 migrations applied to a fresh
+disposable PostgreSQL 17 database and all 30 integration cases passed. The
+normal trip completion path retained its hold until Driver cleaning, inspection
+and refueling checks were complete and an authorized operator released it.
+Direct availability overrides and duplicate release evidence remained blocked.
+Build, lint, 510 unit tests and 132 database-free HTTP tests also passed.
+
 November 30 versioned-consent rehearsal: all 12 migrations applied to a new
 disposable local database and all 25 PostgreSQL cases passed after correcting a
 history-delegate test fixture. A separate legacy-database copy verified current
