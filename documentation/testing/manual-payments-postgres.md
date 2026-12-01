@@ -9,6 +9,12 @@ and refueling checks were complete and an authorized operator released it.
 Direct availability overrides and duplicate release evidence remained blocked.
 Build, lint, 510 unit tests and 132 database-free HTTP tests also passed.
 
+The same day, after PR #105 merged, the reviewed turnaround migration was
+applied to the configured non-production Supabase project with explicit
+approval. Migration status then reported all 19 migrations current, and the
+merged backend returned successful liveness and database-readiness responses.
+This was a schema/readiness verification, not a synthetic-data write rehearsal.
+
 November 30 versioned-consent rehearsal: all 12 migrations applied to a new
 disposable local database and all 25 PostgreSQL cases passed after correcting a
 history-delegate test fixture. A separate legacy-database copy verified current

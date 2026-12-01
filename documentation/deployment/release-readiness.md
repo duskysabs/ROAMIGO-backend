@@ -40,8 +40,17 @@ December 1 turnaround candidate verification: build and lint passed, along with
 510 unit tests and 132 database-free HTTP tests. A fresh PostgreSQL 17 database
 applied all 19 migrations and passed all 30 integration cases, including the
 trip-completion-to-readiness release and direct-override denial. All 101 API
-routes have asserted Postman inventory coverage. This remains local evidence;
-the hosted migration and presentation rehearsal are still required.
+routes have asserted Postman inventory coverage.
+
+After PR #105 merged as `91f4be1`, the configured non-production Supabase
+PostgreSQL migration ledger was checked before deployment. Only
+`202611300009_turnaround_release` was pending. With explicit approval, that one
+migration was applied through `prisma migrate deploy`; the follow-up status
+reported all 19 migrations current. The merged production build then started
+against that Supabase project and returned `ok` from `/health/live` and `ready`
+from `/health/ready`. No reset, seed, fixture cleanup or application-record
+mutation was performed. A full four-role hosted browser rehearsal is still
+required because this check verified deployment and database readiness only.
 
 ## Ordered work and gates
 
