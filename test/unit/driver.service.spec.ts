@@ -25,6 +25,7 @@ describe('Driver-owned assignment and trip workflow', () => {
       bookingAssignment: { findFirst: vi.fn().mockResolvedValue(assignment), findMany: vi.fn().mockResolvedValue([assignment]), update: vi.fn() },
       driverEvent: { findUnique: vi.fn().mockResolvedValue(null), create: vi.fn() },
       resourceHold: { findFirst: vi.fn().mockResolvedValue(null), create: vi.fn(), update: vi.fn() },
+      turnaround: { create: vi.fn() },
       vehicle: { update: vi.fn() }, travelSlip: { create: vi.fn(), update: vi.fn() },
       booking: { update: vi.fn(), findUniqueOrThrow: vi.fn().mockResolvedValue({ ...assignment.booking, finalQuotedPrice: '1200.00', totalDistanceKm: '10.00', estimatedDurationMinutes: 120, quote: null, payments: [] }) }, bookingTransition: { create: vi.fn() },
       assignmentRequest: { update: vi.fn() }, notification: { create: vi.fn() },
@@ -139,6 +140,7 @@ describe('Driver-owned assignment and trip workflow', () => {
     const result = await service.act('driver-user', 'assignment', 'ENDED', 'Trip completed');
     expect(tx.resourceHold.update).toHaveBeenCalledWith({ where: { assignmentId: 'assignment' }, data: { phase: 'TURNAROUND' } });
     expect(tx.vehicle.update).toHaveBeenCalledWith({ where: { id: 'vehicle' }, data: { vehicleStatus: VehicleStatus.TURNAROUND } });
+    expect(tx.turnaround.create).toHaveBeenCalledWith({ data: expect.objectContaining({ assignmentId: 'assignment', vehicleId: 'vehicle', driverId: 'driver' }) });
     expect(tx.travelSlip.update.mock.invocationCallOrder[0]).toBeLessThan(tx.booking.update.mock.invocationCallOrder[0]!);
     expect(tx.travelSlip.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ completionSnapshot: expect.objectContaining({ version: 1, originalQuotedAmount: '1200.00' }) }) }));
     expect(JSON.stringify(result)).not.toContain('1200.00');

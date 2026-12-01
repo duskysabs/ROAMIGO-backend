@@ -5,7 +5,7 @@ describe('Database startup compatibility', () => {
   it('checks customer fields without applying migrations or writing records', async () => {
     const client = { $queryRaw: vi.fn().mockResolvedValue([]), $disconnect: vi.fn() };
     await PrismaService.prototype.assertReady.call(client as never);
-    expect(client.$queryRaw).toHaveBeenCalledTimes(5);
+    expect(client.$queryRaw).toHaveBeenCalledTimes(6);
     expect(client.$disconnect).not.toHaveBeenCalled();
   });
   it('reports an incompatible schema without exposing provider details', async () => {

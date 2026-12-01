@@ -162,6 +162,15 @@ enum MaintenanceStatus {
   @@schema("public")
 }
 
+enum TurnaroundStatus {
+  OPEN
+  BLOCKED
+  READY
+  RELEASED
+
+  @@schema("public")
+}
+
 enum PaymentChannel {
   ONLINE
   MANUAL
@@ -300,6 +309,7 @@ model UserProfile {
   paymentAudits PaymentAudit[]
   assignmentRequests AssignmentRequest[]
   driverEvents DriverEvent[]
+  turnaroundEvents TurnaroundEvent[]
   authUser      AuthUser              @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("user_profile")
@@ -347,6 +357,7 @@ model Driver {
   assignments   BookingAssignment[]
   addedStops    BookingStop[] @relation("AddedStopDriver")
   resourceHolds ResourceHold[]
+  turnarounds   Turnaround[]
 
   @@map("driver")
   @@schema("public")
@@ -420,6 +431,7 @@ model Vehicle {
   assignments      BookingAssignment[]
   maintenanceRecords MaintenanceRecord[]
   resourceHolds ResourceHold[]
+  turnarounds Turnaround[]
 
   @@map("vehicle")
   @@schema("public")
@@ -622,6 +634,7 @@ model BookingAssignment {
   travelSlip       TravelSlip?
   events           DriverEvent[]
   resourceHold     ResourceHold?
+  turnaround       Turnaround?
 
   @@index([bookingId, assignedAt])
   @@map("booking_assignment")
@@ -807,6 +820,48 @@ model ResourceHold {
   driver        Driver       @relation(fields: [driverId], references: [id], onDelete: Restrict)
 
   @@map("resource_hold")
+  @@schema("public")
+}
+
+model Turnaround {
+  id                    String           @id @default(uuid()) @db.Uuid @map("turnaround_id")
+  assignmentId          String           @unique @db.Uuid @map("assignment_id")
+  vehicleId             String           @db.Uuid @map("vehicle_id")
+  driverId              String           @db.Uuid @map("driver_id")
+  status                TurnaroundStatus @default(OPEN)
+  cleaningCompletedAt   DateTime?        @db.Timestamptz(3) @map("cleaning_completed_at")
+  inspectionCompletedAt DateTime?        @db.Timestamptz(3) @map("inspection_completed_at")
+  refuelingCompletedAt  DateTime?        @db.Timestamptz(3) @map("refueling_completed_at")
+  issueDescription      String?          @db.VarChar(500) @map("issue_description")
+  issueReportedAt       DateTime?        @db.Timestamptz(3) @map("issue_reported_at")
+  issueResolvedAt       DateTime?        @db.Timestamptz(3) @map("issue_resolved_at")
+  releasedAt            DateTime?        @db.Timestamptz(3) @map("released_at")
+  createdAt             DateTime         @default(now()) @db.Timestamptz(3) @map("created_at")
+  updatedAt             DateTime         @updatedAt @db.Timestamptz(3) @map("updated_at")
+
+  assignment            BookingAssignment @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  vehicle               Vehicle           @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  driver                Driver            @relation(fields: [driverId], references: [id], onDelete: Restrict)
+  events                TurnaroundEvent[]
+
+  @@index([status, createdAt])
+  @@map("turnaround")
+  @@schema("public")
+}
+
+model TurnaroundEvent {
+  id             String     @id @default(uuid()) @db.Uuid @map("turnaround_event_id")
+  turnaroundId   String     @db.Uuid @map("turnaround_id")
+  actorUserId    String     @db.Uuid @map("actor_user_id")
+  action         String     @db.VarChar(30)
+  reason         String?    @db.VarChar(500)
+  occurredAt     DateTime   @default(now()) @db.Timestamptz(3) @map("occurred_at")
+
+  turnaround     Turnaround @relation(fields: [turnaroundId], references: [id], onDelete: Restrict)
+  actor          UserProfile @relation(fields: [actorUserId], references: [userId], onDelete: Restrict)
+
+  @@index([turnaroundId, occurredAt])
+  @@map("turnaround_event")
   @@schema("public")
 }
 

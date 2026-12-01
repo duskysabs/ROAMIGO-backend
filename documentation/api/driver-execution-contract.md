@@ -136,7 +136,10 @@ Completion moves the hold and both resources to TURNAROUND. The hold blocks all
 new allocation, even after the reserved trip interval has ended. Database guards
 reject ordinary availability/pairing/account changes that bypass the active
 hold. Required cleaning/inspection/refuelling reports, defects, configured release
-conditions and automatic release are not implemented here. Those are #28.
+conditions are handled by the authorized turnaround workflow documented in
+[fleet-turnaround.md](./fleet-turnaround.md). The normal cleaning, inspection,
+refueling, issue-review and release path is implemented. Configurable checklist
+definitions and the full maintenance lifecycle remain follow-up scope.
 There is deliberately no shortcut release endpoint; a completed resource stays
 blocked until that authorized lifecycle is implemented.
 

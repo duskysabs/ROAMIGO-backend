@@ -4,6 +4,8 @@ import { PrismaModule } from '../prisma/prisma.module.js';
 import { AssignmentsModule } from '../assignments/assignments.module.js';
 import { DriverController, DriverResponseController, TripCompletionController } from './driver.controller.js';
 import { DriverService } from './driver.service.js';
+import { DriverTurnaroundController, StaffTurnaroundController } from './turnaround.controller.js';
+import { TurnaroundService } from './turnaround.service.js';
 
-@Module({ imports: [AuthModule, PrismaModule, AssignmentsModule], controllers: [DriverController, DriverResponseController, TripCompletionController], providers: [DriverService], exports: [DriverService] })
+@Module({ imports: [AuthModule, PrismaModule, AssignmentsModule], controllers: [DriverController, DriverResponseController, TripCompletionController, DriverTurnaroundController, StaffTurnaroundController], providers: [DriverService, TurnaroundService], exports: [DriverService] })
 export class DriverModule {}

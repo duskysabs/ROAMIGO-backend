@@ -1,7 +1,7 @@
 import { assertBookingTransition } from '../bookings/booking-transition.policy.js';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
-import { AccountStatus, AssignmentStatus, BookingStatus, DriverStatus, EmploymentStatus, NotificationType, TravelSlipStatus, UserRole, VehicleStatus } from '../generated/prisma/enums.js';
+import { AccountStatus, AssignmentStatus, BookingStatus, DriverStatus, EmploymentStatus, NotificationType, TravelSlipStatus, TurnaroundStatus, UserRole, VehicleStatus } from '../generated/prisma/enums.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AssignmentsService } from '../assignments/assignments.service.js';
 import { requireStaffOperator } from '../common/staff-operator.js';
@@ -133,6 +133,13 @@ export class DriverService {
         await tx.resourceHold.update({ where: { assignmentId }, data: { phase: 'TURNAROUND' } });
         await tx.vehicle.update({ where: { id: assignment.vehicleId }, data: { vehicleStatus: VehicleStatus.TURNAROUND } });
         await tx.driver.update({ where: { id: driver.id }, data: { driverStatus: DriverStatus.TURNAROUND } });
+        await tx.turnaround.create({ data: {
+          assignmentId,
+          vehicleId: assignment.vehicleId,
+          driverId: driver.id,
+          status: TurnaroundStatus.OPEN,
+          events: { create: { actorUserId: userId, action: 'CREATED', reason: 'Trip completion entered turnaround' } },
+        } });
         await this.transition(tx, assignment, BookingStatus.COMPLETED, userId, 'Trip Completion Record submitted; turnaround remains blocked');
       }
       await tx.bookingAssignment.update({ where: { id: assignmentId }, data: {
