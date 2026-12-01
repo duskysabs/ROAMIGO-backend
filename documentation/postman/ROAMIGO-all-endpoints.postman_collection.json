@@ -11845,6 +11845,59 @@
           "request": { "method": "POST", "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{staffToken}}", "type": "string" }] }, "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\"reason\":\"Cleaning, inspection and refueling reviewed\"}" }, "url": "{{baseUrl}}/staff/turnarounds/{{turnaroundId}}/release" }
         }
       ]
+    },
+    {
+      "item": [
+        {
+          "request": {
+            "url": "{{baseUrl}}/staff/dashboard/booking",
+            "method": "GET",
+            "header": [
+              {
+                "value": "Bearer {{accessToken}}",
+                "key": "Authorization"
+              }
+            ]
+          },
+          "name": "Live booking dashboard",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Authorized dashboard responds\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "request": {
+            "url": "{{baseUrl}}/staff/dashboard/accounting",
+            "method": "GET",
+            "header": [
+              {
+                "value": "Bearer {{accessToken}}",
+                "key": "Authorization"
+              }
+            ]
+          },
+          "name": "Live accounting dashboard",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Authorized dashboard responds\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "name": "Dashboard pages"
     }
   ]
 }
