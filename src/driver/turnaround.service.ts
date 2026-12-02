@@ -14,6 +14,9 @@ import { requireStaffOperator } from '../common/staff-operator.js';
 import { CursorPageQueryDto } from '../common/dto/cursor-page-query.dto.js';
 import { TurnaroundItem } from './dto/turnaround.dto.js';
 
+// Preserve atomic checklist, audit and resource writes over the hosted connection.
+const TURNAROUND_COMMAND_TRANSACTION_TIMEOUT_MS = 15_000;
+
 const turnaroundView = {
   id: true,
   assignmentId: true,
@@ -74,7 +77,7 @@ export class TurnaroundService {
         },
         select: turnaroundView,
       });
-    });
+    }, { timeout: TURNAROUND_COMMAND_TRANSACTION_TIMEOUT_MS });
   }
 
   async reportIssue(driverUserId: string, turnaroundId: string, description: string) {
@@ -96,7 +99,7 @@ export class TurnaroundService {
         },
         select: turnaroundView,
       });
-    });
+    }, { timeout: TURNAROUND_COMMAND_TRANSACTION_TIMEOUT_MS });
   }
 
   async list(operatorUserId: string, query: CursorPageQueryDto) {
@@ -132,7 +135,7 @@ export class TurnaroundService {
         },
         select: turnaroundView,
       });
-    });
+    }, { timeout: TURNAROUND_COMMAND_TRANSACTION_TIMEOUT_MS });
   }
 
   async release(operatorUserId: string, turnaroundId: string, reason: string) {
@@ -174,7 +177,7 @@ export class TurnaroundService {
       await tx.vehicle.update({ where: { id: record.vehicleId }, data: { vehicleStatus: VehicleStatus.AVAILABLE } });
       await tx.driver.update({ where: { id: record.driverId }, data: { driverStatus: DriverStatus.AVAILABLE } });
       return released;
-    });
+    }, { timeout: TURNAROUND_COMMAND_TRANSACTION_TIMEOUT_MS });
   }
 
   private async driverPrincipal(tx: Pick<Prisma.TransactionClient, 'driver'>, userId: string) {

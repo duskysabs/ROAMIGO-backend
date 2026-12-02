@@ -8,6 +8,8 @@ import { requireStaffOperator } from '../common/staff-operator.js';
 import { CursorPageQueryDto } from '../common/dto/cursor-page-query.dto.js';
 
 export type DriverAction = 'ACKNOWLEDGED' | 'DECLINED' | 'EN_ROUTE' | 'ARRIVED' | 'STARTED' | 'ENDED';
+// Trip commands include resource, booking and audit writes over the hosted connection.
+const DRIVER_COMMAND_TRANSACTION_TIMEOUT_MS = 15_000;
 const predecessor: Record<DriverAction, string> = {
   ACKNOWLEDGED: 'DISPATCHED', DECLINED: 'DISPATCHED', EN_ROUTE: 'ACKNOWLEDGED',
   ARRIVED: 'EN_ROUTE', STARTED: 'ARRIVED', ENDED: 'STARTED',
@@ -149,7 +151,7 @@ export class DriverService {
       } });
       await tx.driverEvent.create({ data: { assignmentId, actorUserId: userId, action, reason } });
       return { assignmentId, bookingId: assignment.bookingId, tripState: action, recovery: false };
-    });
+    }, { timeout: DRIVER_COMMAND_TRANSACTION_TIMEOUT_MS });
     const recovery = result.recovery ? await this.assignments.process(result.bookingId) : null;
     return { assignmentId: result.assignmentId, bookingId: result.bookingId, tripState: result.tripState, recovery };
   }
