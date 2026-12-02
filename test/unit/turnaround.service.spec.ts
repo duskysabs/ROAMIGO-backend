@@ -38,7 +38,7 @@ function setup() {
     maintenanceRecord: { count: vi.fn().mockResolvedValue(0) },
   };
   const prisma = { ...tx, $transaction: vi.fn((callback: (client: typeof tx) => unknown) => callback(tx)) };
-  return { record, tx, service: new TurnaroundService(prisma as never) };
+  return { record, tx, prisma, service: new TurnaroundService(prisma as never) };
 }
 
 describe('TurnaroundService', () => {
@@ -68,12 +68,13 @@ describe('TurnaroundService', () => {
   });
 
   it('releases ready resources and their hold atomically', async () => {
-    const { record, tx, service } = setup();
+    const { record, tx, prisma, service } = setup();
     record.status = TurnaroundStatus.READY;
     record.cleaningCompletedAt = new Date();
     record.inspectionCompletedAt = new Date();
     record.refuelingCompletedAt = new Date();
     await service.release('operator-user', record.id, 'All readiness checks reviewed');
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { timeout: 15_000 });
     expect(tx.resourceHold.update).toHaveBeenCalledWith({ where: { assignmentId: 'assignment-1' }, data: { releasedAt: expect.any(Date) } });
     expect(tx.$queryRaw).toHaveBeenCalled();
     expect(tx.vehicle.update).toHaveBeenCalledWith({ where: { id: 'vehicle-1' }, data: { vehicleStatus: VehicleStatus.AVAILABLE } });

@@ -32,7 +32,7 @@ describe('Driver-owned assignment and trip workflow', () => {
     };
     const prisma = { ...tx, $transaction: vi.fn((callback: (client: typeof tx) => unknown) => callback(tx)) };
     const allocations = { process: vi.fn().mockResolvedValue({ status: 'PENDING', reason: 'NO_ELIGIBLE_PAIR' }) };
-    return { service: new DriverService(prisma as never, allocations as never), tx, assignment, allocations };
+    return { service: new DriverService(prisma as never, allocations as never), prisma, tx, assignment, allocations };
   }
 
   it('rejects a stale dispatched assignment once the booking is already in progress', async () => {
@@ -118,9 +118,10 @@ describe('Driver-owned assignment and trip workflow', () => {
   });
 
   it('starts only after arrival and creates an operational hold and travel slip', async () => {
-    const { service, tx, assignment } = setup();
+    const { service, prisma, tx, assignment } = setup();
     tx.bookingAssignment.findFirst.mockResolvedValue({ ...assignment, assignmentStatus: AssignmentStatus.ACKNOWLEDGED, tripState: 'ARRIVED' });
     await service.act('driver-user', 'assignment', 'STARTED');
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { timeout: 15_000 });
     expect(tx.resourceHold.create).toHaveBeenCalledWith({ data: expect.objectContaining({ phase: 'IN_TRIP' }) });
     expect(tx.travelSlip.create).toHaveBeenCalled();
     expect(tx.booking.update).toHaveBeenCalledWith({ where: { id: 'booking' }, data: { bookingStatus: BookingStatus.IN_PROGRESS } });
