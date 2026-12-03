@@ -44,5 +44,4 @@ Admin activation, late booking submission with both availability outcomes, and
 denial of outsourced-offer approval for payment review. Frontend cases cover the
 relative policy command and invalid zero-day or grace combinations.
 
-Tests, lint, client generation, builds, migration execution and browser rehearsal
-have not been run for this change. No hosted policy has been activated.
+Verification passed: 36 focused backend unit tests, 15 HTTP tests, 18 frontend tests, lint and production builds in both repositories. All 21 migrations applied to a fresh disposable PostgreSQL database and all 32 PostgreSQL tests passed. No browser rehearsal, hosted migration or hosted policy activation has been performed.
