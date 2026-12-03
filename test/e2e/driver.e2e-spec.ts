@@ -32,6 +32,18 @@ describe('Driver HTTP access and command validation', () => {
   beforeEach(() => { vi.resetAllMocks(); });
   afterAll(async () => { await app.close(); });
 
+  it('routes Driver turnaround ownership through the server identity and rejects privilege fields', async () => {
+    getUser.mockResolvedValue({ id: 'driver-user', isDriver: true, profile: { role: UserRole.STAFF } });
+    for (const action of ['release', 'resolve-issue'] as const) {
+      turnarounds[action === 'release' ? 'release' : 'resolveIssue'].mockResolvedValue({ id, status: 'READY' });
+      await request(app.getHttpServer()).post(`/driver/turnarounds/${id}/${action}`).set('Authorization', 'Bearer token').send({ reason: 'Checks completed' }).expect(201);
+      expect(turnarounds[action === 'release' ? 'release' : 'resolveIssue']).toHaveBeenCalledWith('driver-user', id, 'Checks completed', true);
+      await request(app.getHttpServer()).post(`/driver/turnarounds/${id}/${action}`).set('Authorization', 'Bearer token').send({ reason: 'Checks completed', driverId: 'other' }).expect(400);
+    }
+    getUser.mockResolvedValue({ id: 'operator', isDriver: false, profile: { role: UserRole.ADMIN } });
+    await request(app.getHttpServer()).post(`/driver/turnarounds/${id}/release`).set('Authorization', 'Bearer token').send({ reason: 'Checks completed' }).expect(403);
+  });
+
   it('allows a driver-linked Staff identity through Driver routes', async () => {
     getUser.mockResolvedValue({ id: 'driver-user', isDriver: true, profile: { role: UserRole.STAFF } });
     drivers.list.mockResolvedValue({ items: [], nextCursor: null });

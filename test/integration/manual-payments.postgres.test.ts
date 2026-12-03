@@ -531,7 +531,7 @@ describe('Manual payments and allocation on isolated Postgres', () => {
     expect((await prisma.bookingAssignment.findUniqueOrThrow({ where: { id: expired.id } })).assignmentStatus).toBe(AssignmentStatus.DECLINED);
   });
 
-  it('completes a trip atomically and prevents availability overrides during turnaround', async () => {
+  it.each([false, true])('completes a trip atomically and prevents availability overrides (Driver release: %s)', async (ownedDriver) => {
     const trip = await prisma.booking.create({ data: {
       customerUserId, vehicleTypeId, salesChannel: BookingSalesChannel.FACE_TO_FACE, bookingType: BookingType.CUSTOM_TRIP, passengerCount: 4,
       startDatetime: new Date(Date.now() - 3600000), endDatetime: new Date(Date.now() + 7200000),
@@ -555,8 +555,8 @@ describe('Manual payments and allocation on isolated Postgres', () => {
     await turnarounds.completeItem(actor, turnaround.id, TurnaroundItem.CLEANING);
     await turnarounds.completeItem(actor, turnaround.id, TurnaroundItem.INSPECTION);
     await turnarounds.completeItem(actor, turnaround.id, TurnaroundItem.REFUELING);
-    await turnarounds.release(actorUserId, turnaround.id, 'Synthetic readiness review complete');
-    await turnarounds.release(actorUserId, turnaround.id, 'Synthetic retry returns existing release');
+    await turnarounds.release(ownedDriver ? actor : actorUserId, turnaround.id, 'Synthetic readiness review complete', ownedDriver);
+    await turnarounds.release(ownedDriver ? actor : actorUserId, turnaround.id, 'Synthetic retry returns existing release', ownedDriver);
     expect((await prisma.resourceHold.findUniqueOrThrow({ where: { assignmentId: active.id } })).releasedAt).not.toBeNull();
     expect((await prisma.vehicle.findUniqueOrThrow({ where: { id: active.vehicleId } })).vehicleStatus).toBe(VehicleStatus.AVAILABLE);
     expect((await prisma.driver.findUniqueOrThrow({ where: { id: active.driverId } })).driverStatus).toBe(DriverStatus.AVAILABLE);

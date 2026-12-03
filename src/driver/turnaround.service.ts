@@ -117,12 +117,13 @@ export class TurnaroundService {
     });
   }
 
-  async resolveIssue(operatorUserId: string, turnaroundId: string, reason: string) {
+  async resolveIssue(operatorUserId: string, turnaroundId: string, reason: string, ownedDriver = false) {
     return this.prisma.$transaction(async tx => {
       await this.lock(tx, turnaroundId);
-      await requireStaffOperator(tx, operatorUserId);
+      const principal = ownedDriver ? await this.driverPrincipal(tx, operatorUserId) : null;
+      if (!ownedDriver) await requireStaffOperator(tx, operatorUserId);
       const record = await tx.turnaround.findUnique({ where: { id: turnaroundId }, select: turnaroundView });
-      if (!record) throw new NotFoundException('Turnaround not found');
+      if (!record || (principal && record.driverId !== principal.id)) throw new NotFoundException('Turnaround not found');
       if (record.status === TurnaroundStatus.RELEASED) return record;
       if (!this.hasActiveIssue(record)) throw new ConflictException('This turnaround has no unresolved issue');
       const status = this.checklistComplete(record) ? TurnaroundStatus.READY : TurnaroundStatus.OPEN;
@@ -138,13 +139,14 @@ export class TurnaroundService {
     }, { timeout: TURNAROUND_COMMAND_TRANSACTION_TIMEOUT_MS });
   }
 
-  async release(operatorUserId: string, turnaroundId: string, reason: string) {
+  async release(operatorUserId: string, turnaroundId: string, reason: string, ownedDriver = false) {
     return this.prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(721034)::text`;
       await this.lock(tx, turnaroundId);
-      await requireStaffOperator(tx, operatorUserId);
+      const principal = ownedDriver ? await this.driverPrincipal(tx, operatorUserId) : null;
+      if (!ownedDriver) await requireStaffOperator(tx, operatorUserId);
       const record = await tx.turnaround.findUnique({ where: { id: turnaroundId }, select: turnaroundView });
-      if (!record) throw new NotFoundException('Turnaround not found');
+      if (!record || (principal && record.driverId !== principal.id)) throw new NotFoundException('Turnaround not found');
       if (record.status === TurnaroundStatus.RELEASED) return record;
       if (record.status !== TurnaroundStatus.READY || !this.checklistComplete(record) || this.hasActiveIssue(record)) {
         throw new ConflictException('Turnaround checklist and issue review must be complete before release');

@@ -55,6 +55,16 @@ export class UserProfilesController {
     return this.userProfilesService.updateProfile(request.user.id, dto);
   }
 
+  @Get('me')
+  @UseGuards(SupabaseAuthGuard)
+  async myProfile(@Req() request: AuthenticatedRequest) {
+    if (!request.user) throw new UnauthorizedException('Authenticated user not found');
+    const profile = await this.userProfilesService.findByUserId(request.user.id);
+    if (!profile) throw new UnauthorizedException('Profile unavailable');
+    const { firstName, lastName, phoneNumber, homeAddress } = profile;
+    return { firstName, lastName, phoneNumber, homeAddress };
+  }
+
   @Get()
   @Roles(UserRole.ADMIN)
   findAll() {

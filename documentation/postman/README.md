@@ -269,3 +269,7 @@ scenario and one missing-auth case. The support scenario requires
 scenario=paymongoExpire, runWrites=true, runProviderCalls=true and staffToken.
 Use a stored unpaid test checkout on a disposable fixture. These requests are
 authored and not executed. See ../api/paymongo-expiry.md.
+
+## Consolidated records and Driver readiness
+
+`ROAMIGO-operations-records.postman_collection.json` covers the new read endpoints, own editable profile and Driver-owned resolution/release. It supplements the main collection. Write requests are skipped unless `runWrites=true`; use an owned synthetic turnaround. These requests have not been executed. This collection is contract coverage, not the presentation demo, which uses the connected frontends.

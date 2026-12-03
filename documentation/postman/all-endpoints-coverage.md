@@ -1,5 +1,11 @@
 # Complete API endpoint coverage
 
+The local Operations records change adds authored requests in
+`ROAMIGO-operations-records.postman_collection.json` for `GET /staff/records/:resource`,
+`GET /staff/records/bookings/:id`, `GET /user-profiles/me`, and the Driver-owned
+turnaround resolve/release endpoints. These additions and the coverage check have
+not been executed; older inventory totals below describe their recorded baseline.
+
 Original inventory source: 98fee6570219a9788286a318baadd32895453fbe (dev), with later booking-channel, cancellation, master-data, and notification extensions listed below. Inventory is derived from controller classes, method decorators, guards and HTTP status overrides. All controllers are mounted by AppModule or its imported modules.
 
 101 unique method/path combinations, 212 requests, 81 per-endpoint missing-auth checks across the original table and extensions. This is authored coverage, not executed evidence. Missing fixture/scenario/provider settings produce explicit skips. Unexpected HTTP errors fail; they are not accepted as positive results.
