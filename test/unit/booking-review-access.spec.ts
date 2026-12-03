@@ -21,6 +21,17 @@ function setup(actor: object = staff, status: BookingStatus = BookingStatus.BOOK
 }
 
 describe('Booking Review command isolation', () => {
+  it('does not convert a payment-deadline review into an outsourced offer or Customer payment approval', async () => {
+    const { tx, service } = setup();
+    const booking = { id: 'booking', customerUserId: 'customer', bookingStatus: BookingStatus.BOOKING_REVIEW, paymentPolicySnapshot: { requiresPaymentReview: true }, outsourcedDetails: { id: 'offer', version: 1 } };
+    tx.booking.findUnique.mockResolvedValue(booking as never);
+    await expect(service.recordOutsourcedDetails('staff', 'booking', offer)).rejects.toMatchObject({ status: 409 });
+    expect(tx.outsourcedDetails.upsert).not.toHaveBeenCalled();
+    tx.userProfile.findUnique.mockResolvedValue(customer);
+    tx.booking.findFirst.mockResolvedValue(booking as never);
+    await expect(service.decide('customer', 'booking', { offerVersion: 1, decision: BookingReviewDecision.APPROVE })).rejects.toMatchObject({ status: 409 });
+    expect(tx.booking.updateMany).not.toHaveBeenCalled();
+  });
   for (const actor of [customer, { ...staff, accountStatus: AccountStatus.INACTIVE }, { ...staff, staff: { ...staff.staff, driver: {} } }]) {
     it(`denies ineligible operator ${actor.role}/${actor.accountStatus}/${Boolean(actor.staff?.driver)} before review reads or writes`, async () => {
       const { tx, service } = setup(actor);

@@ -263,4 +263,68 @@ describe('BookingsService quote lifecycle', () => {
       }),
     });
   });
+  it.each([true, false])('routes an after-cutoff request to payment review with internal availability %s', async available => {
+    const tx = {
+      $queryRaw: vi.fn(),
+      paymentPolicy: { findFirst: vi.fn().mockResolvedValue({ id: 'relative', daysBefore: 3, cutoffMinute: null, lateBookingMode: 'REVIEW', graceMinutes: 0 }) },
+      booking: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: 'booking-review' }),
+      },
+      bookingQuote: {
+        updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        update: vi.fn(),
+      },
+      bookingTransition: { create: vi.fn() },
+      userProfile: { findMany: vi.fn().mockResolvedValue([]) },
+      notification: { createMany: vi.fn() },
+    };
+    const prisma = {
+      booking: { findFirst: vi.fn().mockResolvedValue(null) },
+      bookingQuote: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: command.quoteId,
+          requestSnapshot: { ...snapshot, startDatetime: new Date(Date.now() + 86400000).toISOString(), endDatetime: new Date(Date.now() + 90000000).toISOString() },
+          pricingConfigId: '00000000-0000-4000-8000-000000000104',
+          totalDistanceKm: '0.00',
+          estimatedDurationMinutes: 120,
+          finalQuotedPrice: '1200.00',
+          pricingConfiguration: { baseRate: '1200.00' },
+        }),
+      },
+      $transaction: vi.fn((callback: (client: typeof tx) => unknown) =>
+        callback(tx),
+      ),
+    };
+    const service = new BookingsService(
+      prisma as never,
+      { quote: vi.fn() } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    (service as any).validateBookingSelections = vi.fn().mockResolvedValue({});
+    (service as any).hasEligibleInternalVehicle = vi
+      .fn()
+      .mockResolvedValue(available);
+
+    await expect(
+      service.submitQuote('00000000-0000-4000-8000-000000000103', {
+        ...command,
+        requestReviewIfUnavailable: true,
+      }),
+    ).resolves.toEqual({ id: 'booking-review' });
+    expect(tx.booking.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        bookingStatus: BookingStatus.BOOKING_REVIEW,
+        paymentPolicySnapshot: expect.objectContaining({ requiresPaymentReview: true, cutoffMinute: null, lateBookingMode: 'REVIEW' }),
+      }),
+    });
+    expect(tx.bookingTransition.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        previousState: BookingStatus.DRAFT,
+        nextState: BookingStatus.BOOKING_REVIEW,
+      }),
+    });
+  });
 });

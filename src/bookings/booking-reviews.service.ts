@@ -17,6 +17,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { assertBookingTransition } from './booking-transition.policy.js';
 import { withBookingAttemptStates } from './booking-command-failure.js';
 import { requireStaffOperator } from '../common/staff-operator.js';
+import { requiresPaymentDeadlineReview } from '../payment-policies/payment-deadline.js';
 import {
   BookingReviewDecision,
   BookingReviewDecisionDto,
@@ -45,6 +46,7 @@ export class BookingReviewsService {
           passengerCount: true,
           finalQuotedPrice: true,
           createdAt: true,
+          paymentPolicySnapshot: true,
           reviewClaim: { include: reviewClaimInclude },
           customer: {
             select: {
@@ -124,9 +126,11 @@ export class BookingReviewsService {
           vehicleTypeId: true,
           finalQuotedPrice: true,
           bookingStatus: true,
+          paymentPolicySnapshot: true,
         },
       });
       if (!booking) throw new NotFoundException('Booking review not found');
+      if (requiresPaymentDeadlineReview(booking.paymentPolicySnapshot)) throw new ConflictException('This request needs payment deadline review, not an outsourced offer. Discuss a new eligible schedule with the Customer.');
       if (booking.bookingStatus !== BookingStatus.BOOKING_REVIEW) {
         throw new BadRequestException('Booking is not awaiting staff review');
       }
@@ -256,6 +260,7 @@ export class BookingReviewsService {
           bookingStatus: true,
           finalQuotedPrice: true,
           outsourcedDetails: { select: { id: true, version: true } },
+          paymentPolicySnapshot: true,
         },
       });
       if (!booking) throw new NotFoundException('Booking review not found');
@@ -272,6 +277,9 @@ export class BookingReviewsService {
       if (booking.bookingStatus !== BookingStatus.BOOKING_REVIEW) {
         throw withBookingAttemptStates(new BadRequestException('Booking review was already resolved'), booking.bookingStatus,
           dto.decision === BookingReviewDecision.APPROVE ? BookingStatus.AWAITING_PAYMENT : BookingStatus.CANCELLED);
+      }
+      if (dto.decision === BookingReviewDecision.APPROVE && requiresPaymentDeadlineReview(booking.paymentPolicySnapshot)) {
+        throw new ConflictException('Payment deadline review cannot be approved as an outsourced offer. Contact Staff about an eligible schedule.');
       }
       if (
         dto.decision === BookingReviewDecision.APPROVE &&

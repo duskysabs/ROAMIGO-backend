@@ -4,11 +4,12 @@ export class ActivatePaymentPolicyDto {
   @IsInt() @Min(0) @Max(30)
   daysBefore!: number;
 
+  @ValidateIf((_object, value) => value !== null)
   @IsInt() @Min(0) @Max(1439)
-  cutoffMinute!: number;
+  cutoffMinute!: number | null;
 
-  @IsIn(['REJECT', 'GRACE'])
-  lateBookingMode!: 'REJECT' | 'GRACE';
+  @IsIn(['REJECT', 'GRACE', 'REVIEW'])
+  lateBookingMode!: 'REJECT' | 'GRACE' | 'REVIEW';
 
   @IsInt() @Min(0) @Max(10080)
   graceMinutes!: number;

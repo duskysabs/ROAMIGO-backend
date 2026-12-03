@@ -16,7 +16,8 @@ export class PaymentPoliciesService {
 
   activate(actorUserId: string, dto: ActivatePaymentPolicyDto) {
     if (dto.confirmed !== true) throw new BadRequestException('Confirm payment policy activation');
-    if ((dto.lateBookingMode === 'REJECT' && dto.graceMinutes !== 0) || (dto.lateBookingMode === 'GRACE' && dto.graceMinutes < 1)) throw new BadRequestException('Use zero grace for rejection or a positive grace period');
+    if ((dto.lateBookingMode !== 'GRACE' && dto.graceMinutes !== 0) || (dto.lateBookingMode === 'GRACE' && dto.graceMinutes < 1)) throw new BadRequestException('Use zero grace for rejection or review, or a positive grace period');
+    if (dto.cutoffMinute === null && dto.daysBefore < 1) throw new BadRequestException('Departure-relative deadlines require at least one calendar day');
     return this.prisma.$transaction(async tx => {
       await requireMasterDataAdmin(tx, actorUserId);
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(190016)::text`;
