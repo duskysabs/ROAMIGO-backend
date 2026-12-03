@@ -213,7 +213,7 @@ describe('Manual payments and allocation on isolated Postgres', () => {
     vi.stubEnv('PAYMONGO_TEST_PAYMENT_METHODS', 'card');
     vi.stubGlobal('fetch', vi.fn(async (_url, init) => ({ ok: true, json: async () => ({ data: { id: sessionId, attributes: init.method === 'POST'
       ? { livemode: false, checkout_url: 'https://checkout.paymongo.com/' + sessionId }
-      : { livemode: false, payments: [{ attributes: { status: 'paid', amount: 120000, currency: 'PHP' } }] } } }) })));
+      : { livemode: false, payments: [{ attributes: { status: 'paid', amount: 120000, currency: 'PHP', source: { type: 'card' } } }] } } }) })));
     try {
       const paymongo = new PaymongoService(prisma as never, allocation as never);
       await paymongo.createCheckout(customerUserId, trip.id);
@@ -236,6 +236,10 @@ describe('Manual payments and allocation on isolated Postgres', () => {
       await Promise.all([paymongo.acceptWebhook(signature, payload), paymongo.reconcile(actorUserId, trip.id, 'Concurrent recovery retry')]);
       expect((await prisma.booking.findUniqueOrThrow({ where: { id: trip.id } })).bookingStatus).toBe(BookingStatus.PAID_AWAITING_ASSIGNMENT);
       expect(await prisma.payment.count({ where: { bookingId: trip.id, paymentStatus: PaymentStatus.PAID } })).toBe(1);
+      expect(await prisma.payment.count({ where: { bookingId: trip.id, paymentMethod: PaymentMethod.CARD } })).toBe(1);
+      const method = await prisma.paymentAudit.findFirstOrThrow({ where: { payment: { bookingId: trip.id }, action: 'METHOD_VERIFIED' } });
+      expect(method).toMatchObject({ actorSource: 'SYSTEM', reason: 'PayMongo test payment source independently verified: card' });
+      await expect(prisma.paymentAudit.delete({ where: { id: method.id } })).rejects.toThrow();
       expect(await prisma.assignmentRequest.count({ where: { bookingId: trip.id } })).toBe(1);
       expect(await prisma.paymongoWebhookEvent.count({ where: { eventId } })).toBe(1);
       const audit = await prisma.paymentAudit.findFirstOrThrow({ where: { payment: { bookingId: trip.id }, action: 'DECIDED' } });
@@ -246,6 +250,32 @@ describe('Manual payments and allocation on isolated Postgres', () => {
       await expect(prisma.paymentAudit.delete({ where: { id: reconciled.id } })).rejects.toThrow();
       await expect(prisma.paymongoWebhookEvent.delete({ where: { eventId } })).rejects.toThrow();
       expect(allocation.process).toHaveBeenCalledTimes(1);
+    } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+  });
+
+  it('enriches a legacy paid OTHER method once without changing financial evidence or dispatching', async () => {
+    const trip = await booking(31, 8, new Date('2098-02-01'), BookingSalesChannel.ONLINE);
+    const sessionId = 'cs_' + randomUUID().replaceAll('-', '');
+    const paidAt = new Date('2026-01-01T00:00:00Z');
+    const payment = await prisma.payment.create({ data: { bookingId: trip.id, provider: 'paymongo:test', providerReference: sessionId, paymentChannel: PaymentChannel.ONLINE, paymentMethod: PaymentMethod.OTHER, amount: '1200.00', currency: 'PHP', paymentStatus: PaymentStatus.PAID, paidAt } });
+    await prisma.paymongoCheckout.create({ data: { bookingId: trip.id, sessionId } });
+    const allocation = { process: vi.fn() };
+    vi.stubEnv('PAYMONGO_TEST_SECRET_KEY', 'sk_test_synthetic');
+    let source = 'gcash';
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ data: { id: sessionId, attributes: {
+      livemode: false, payments: [{ attributes: { status: 'paid', amount: 120000, currency: 'PHP', source: { type: source } } }],
+    } } }) })));
+    try {
+      const paymongo = new PaymongoService(prisma as never, allocation as never);
+      await Promise.all([paymongo.reconcile(actorUserId, trip.id, 'Verify historical method'), paymongo.reconcile(actorUserId, trip.id, 'Concurrent method verification')]);
+      expect(await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).toMatchObject({ paymentMethod: PaymentMethod.E_WALLET, paymentStatus: PaymentStatus.PAID, paidAt, amount: payment.amount, providerReference: sessionId });
+      expect(await prisma.paymentAudit.count({ where: { paymentId: payment.id, action: 'METHOD_VERIFIED' } })).toBe(1);
+      expect(await prisma.assignmentRequest.count({ where: { bookingId: trip.id } })).toBe(0);
+      expect(await prisma.bookingTransition.count({ where: { bookingId: trip.id } })).toBe(0);
+      expect(allocation.process).not.toHaveBeenCalled();
+      source = 'paymaya';
+      await expect(paymongo.reconcile(actorUserId, trip.id, 'Check conflicting wallet')).rejects.toMatchObject({ status: 409 });
+      expect(await prisma.paymentAudit.count({ where: { paymentId: payment.id, action: 'METHOD_VERIFIED' } })).toBe(1);
     } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
   });
 

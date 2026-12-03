@@ -168,6 +168,21 @@ export class PaymongoService {
         throw new ConflictException('PayMongo paid amount does not match the booking quote');
       }
       if (payment.paymentStatus !== PaymentStatus.PENDING && payment.paymentStatus !== PaymentStatus.PAID) throw new ConflictException('PayMongo payment needs manual review');
+      if (confirmed.method) {
+        if (payment.paymentMethod !== PaymentMethod.OTHER && payment.paymentMethod !== confirmed.method.category) {
+          throw new ConflictException('PayMongo payment method conflicts with recorded evidence');
+        }
+        const reason = `PayMongo test payment source independently verified: ${confirmed.method.source}`;
+        const prior = await tx.paymentAudit.findUnique({ where: { paymentId_action: { paymentId: payment.id, action: 'METHOD_VERIFIED' } } });
+        if (prior && prior.reason !== reason) throw new ConflictException('PayMongo payment source conflicts with recorded evidence');
+        if (!prior) await tx.paymentAudit.create({ data: {
+          paymentId: payment.id, actorSource: 'SYSTEM', action: 'METHOD_VERIFIED',
+          previousState: payment.paymentStatus, nextState: payment.paymentStatus, reason,
+        } });
+        if (payment.paymentMethod !== confirmed.method.category) {
+          await tx.payment.update({ where: { id: payment.id }, data: { paymentMethod: confirmed.method.category } });
+        }
+      }
       if (eventId) await tx.paymongoWebhookEvent.create({ data: { eventId, sessionId } });
       if (operator && actor) {
         const prior = await tx.paymentAudit.findUnique({ where: { paymentId_action: { paymentId: payment.id, action: 'RECONCILED' } } });

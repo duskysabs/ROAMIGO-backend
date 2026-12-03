@@ -26,6 +26,10 @@ that first receipt without adding another audit or handoff. A delayed genuine
 webhook still records its actual event ID; reconciliation invents no event.
 Paid evidence is preserved for a resolved booking without assigning it.
 
+Verified method enrichment is documented in
+[PayMongo payment methods](paymongo-payment-methods.md). Reconciliation may add
+method evidence to an already paid record without settling or allocating it again.
+
 Response: `{ "reconciled": true }` means provider verification and local
 settlement completed; it does not promise assignment succeeded. Read the current
 booking/payment state and use the existing allocation recovery workflow when
