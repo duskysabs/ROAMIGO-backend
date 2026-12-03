@@ -86,4 +86,20 @@ describe('PayMongo test API boundary', () => {
       await expect(createTestCheckout({ bookingId: 'booking', amountCentavos: 120000, successUrl: 'https://example.com/success', cancelUrl: 'https://example.com/cancel' })).rejects.toThrow('invalid checkout session');
     }
   });
+
+  it.each([
+    ['card', { category: 'CARD', source: 'card' }],
+    ['gcash', { category: 'E_WALLET', source: 'gcash' }],
+    ['paymaya', { category: 'E_WALLET', source: 'paymaya' }],
+    ['unknown', undefined],
+    [undefined, undefined],
+  ])('uses only the paid payment source for %s, never the enabled checkout methods', async (type, method) => {
+    vi.stubEnv('PAYMONGO_TEST_SECRET_KEY', 'sk_test_example');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({
+      data: { id: 'cs_123', attributes: { livemode: false, payment_method_types: ['card', 'gcash'], payments: [
+        { attributes: { status: 'paid', amount: 120000, currency: 'PHP', source: { type, billing: 'must not be retained' } } },
+      ] } },
+    }) }));
+    await expect(getVerifiedTestPayment('cs_123')).resolves.toEqual({ amountCentavos: 120000, currency: 'PHP', ...(method ? { method } : {}) });
+  });
 });

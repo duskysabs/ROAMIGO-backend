@@ -33,6 +33,7 @@ This directory contains the technical documentation for the ROAMIGO backend.
 - [Fleet turnaround and release](./api/fleet-turnaround.md): Driver readiness checks, issue blocking and authorized resource release.
 
 - [Manual payments and initial assignment](./api/manual-payments-and-assignment.md): full-payment verification, operator access and durable allocation requests.
+- [Verified PayMongo payment methods](./api/paymongo-payment-methods.md): actual paid source, exact wallet audit evidence and safe historical enrichment.
 - [Manual payment database verification](./testing/manual-payments-postgres.md): migration preflight and isolated database checks.
 
 - [Booking MVP contract](./api/booking-mvp-contract.md) — Customer catalog, quote preview, booking, and state semantics.

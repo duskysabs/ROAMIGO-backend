@@ -1,4 +1,5 @@
 import { BadGatewayException, ConflictException, ServiceUnavailableException } from '@nestjs/common';
+import { PaymentMethod } from '../generated/prisma/enums.js';
 
 type Resource = { id?: unknown; attributes?: Record<string, unknown> };
 
@@ -64,7 +65,7 @@ export async function createTestCheckout(input: { bookingId: string; amountCenta
   return { sessionId: id, checkoutUrl: url as string };
 }
 
-export async function getVerifiedTestPayment(sessionId: string): Promise<{ amountCentavos: number; currency: string }> {
+export async function getVerifiedTestPayment(sessionId: string): Promise<{ amountCentavos: number; currency: string; method?: { category: PaymentMethod; source: 'card' | 'gcash' | 'paymaya' } }> {
   if (!/^cs_[A-Za-z0-9]+$/.test(sessionId)) throw new BadGatewayException('Invalid PayMongo checkout session');
   const result = await paymongoRequest(`/checkout_sessions/${sessionId}`, { method: 'GET', headers: headers(testSecretKey()) });
   if (result.data?.id !== sessionId || result.data.attributes?.livemode !== false) {
@@ -76,7 +77,14 @@ export async function getVerifiedTestPayment(sessionId: string): Promise<{ amoun
   if (paid.length !== 1 || !Number.isSafeInteger(paid[0]?.attributes?.amount) || paid[0].attributes.amount <= 0 || typeof paid[0].attributes.currency !== 'string') {
     throw new BadGatewayException('PayMongo has not confirmed one full payment');
   }
-  return { amountCentavos: paid[0].attributes.amount as number, currency: paid[0].attributes.currency as string };
+  const source = paid[0].attributes.source;
+  const type = source && typeof source === 'object' && !Array.isArray(source)
+    ? (source as Record<string, unknown>).type : undefined;
+  const method = type === 'card' ? { category: PaymentMethod.CARD, source: type } as const
+    : type === 'gcash' || type === 'paymaya' ? { category: PaymentMethod.E_WALLET, source: type } as const
+    : undefined;
+  return { amountCentavos: paid[0].attributes.amount as number, currency: paid[0].attributes.currency as string,
+    ...(method ? { method } : {}) };
 }
 
 export async function expireVerifiedTestCheckout(sessionId: string): Promise<void> {

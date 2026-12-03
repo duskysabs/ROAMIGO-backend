@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '../../src/generated/prisma/client.js';
-import { AccountStatus, BookingSalesChannel, BookingStatus, PaymentChannel, PaymentStatus, UserRole } from '../../src/generated/prisma/enums.js';
+import { AccountStatus, BookingSalesChannel, BookingStatus, PaymentChannel, PaymentMethod, PaymentStatus, UserRole } from '../../src/generated/prisma/enums.js';
 import { PaymongoService } from '../../src/payments/paymongo.service.js';
 import { createTestCheckout, expireVerifiedTestCheckout, getVerifiedTestPayment, PaymongoRejectedRequest } from '../../src/payments/paymongo-client.js';
 
@@ -16,7 +16,7 @@ vi.mock('../../src/payments/paymongo-client.js', () => ({
 
 describe('PayMongo booking payment workflow', () => {
   const booking = { id: 'booking-id', customerUserId: 'customer-id', bookingStatus: BookingStatus.AWAITING_PAYMENT, salesChannel: BookingSalesChannel.ONLINE, finalQuotedPrice: new Prisma.Decimal('1200.00') };
-  const payment = { id: 'payment-id', bookingId: booking.id, paymentChannel: PaymentChannel.ONLINE, paymentStatus: PaymentStatus.PENDING, amount: booking.finalQuotedPrice, booking };
+  const payment = { id: 'payment-id', bookingId: booking.id, paymentChannel: PaymentChannel.ONLINE, paymentMethod: PaymentMethod.OTHER, paymentStatus: PaymentStatus.PENDING, amount: booking.finalQuotedPrice, booking };
   const tx = {
     $queryRaw: vi.fn(),
     userProfile: { findUnique: vi.fn() },
@@ -50,6 +50,45 @@ describe('PayMongo booking payment workflow', () => {
     vi.mocked(expireVerifiedTestCheckout).mockResolvedValue(undefined);
     vi.mocked(createTestCheckout).mockResolvedValue({ sessionId: 'cs_123', checkoutUrl: 'https://checkout.paymongo.com/cs_123' });
     vi.mocked(getVerifiedTestPayment).mockResolvedValue({ amountCentavos: 120000, currency: 'PHP' });
+  });
+
+  it('enriches a paid record from verified source without changing its financial outcome or allocating again', async () => {
+    tx.userProfile.findUnique.mockResolvedValue({ role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: null });
+    tx.paymongoCheckout.findUnique.mockResolvedValue({ bookingId: booking.id, sessionId: 'cs_123' });
+    tx.payment.findUnique.mockResolvedValue({ ...payment, paymentStatus: PaymentStatus.PAID });
+    vi.mocked(getVerifiedTestPayment).mockResolvedValue({ amountCentavos: 120000, currency: 'PHP', method: { category: PaymentMethod.E_WALLET, source: 'gcash' } });
+    await service.reconcile('operator', booking.id, 'Verify recorded method');
+    expect(tx.payment.update).toHaveBeenCalledExactlyOnceWith({ where: { id: payment.id }, data: { paymentMethod: PaymentMethod.E_WALLET } });
+    expect(tx.paymentAudit.create).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'METHOD_VERIFIED', actorSource: 'SYSTEM', previousState: PaymentStatus.PAID, nextState: PaymentStatus.PAID, reason: 'PayMongo test payment source independently verified: gcash' }) });
+    expect(tx.booking.update).not.toHaveBeenCalled();
+    expect(tx.assignmentRequest.create).not.toHaveBeenCalled();
+    expect(assignments.process).not.toHaveBeenCalled();
+  });
+
+  it('does not replace conflicting category or wallet evidence', async () => {
+    tx.userProfile.findUnique.mockResolvedValue({ role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: null });
+    tx.paymongoCheckout.findUnique.mockResolvedValue({ bookingId: booking.id, sessionId: 'cs_123' });
+    vi.mocked(getVerifiedTestPayment).mockResolvedValue({ amountCentavos: 120000, currency: 'PHP', method: { category: PaymentMethod.E_WALLET, source: 'gcash' } });
+    tx.payment.findUnique.mockResolvedValue({ ...payment, paymentMethod: PaymentMethod.CARD });
+    await expect(service.reconcile('operator', booking.id, 'Verify recorded method')).rejects.toThrow('method conflicts');
+    tx.payment.findUnique.mockResolvedValue({ ...payment, paymentMethod: PaymentMethod.E_WALLET });
+    tx.paymentAudit.findUnique.mockResolvedValue({ reason: 'PayMongo test payment source independently verified: paymaya' });
+    await expect(service.reconcile('operator', booking.id, 'Verify recorded method')).rejects.toThrow('source conflicts');
+    expect(tx.payment.update).not.toHaveBeenCalled();
+    expect(tx.paymentAudit.create).not.toHaveBeenCalled();
+  });
+
+  it('replays verified method evidence without another method audit or allocation', async () => {
+    tx.userProfile.findUnique.mockResolvedValue({ role: UserRole.ADMIN, accountStatus: AccountStatus.ACTIVE, staff: null });
+    tx.paymongoCheckout.findUnique.mockResolvedValue({ bookingId: booking.id, sessionId: 'cs_123' });
+    tx.payment.findUnique.mockResolvedValue({ ...payment, paymentMethod: PaymentMethod.CARD, paymentStatus: PaymentStatus.PAID });
+    vi.mocked(getVerifiedTestPayment).mockResolvedValue({ amountCentavos: 120000, currency: 'PHP', method: { category: PaymentMethod.CARD, source: 'card' } });
+    tx.paymentAudit.findUnique.mockImplementation(async ({ where }) => where.paymentId_action.action === 'METHOD_VERIFIED'
+      ? { reason: 'PayMongo test payment source independently verified: card' } : { reason: 'Already reconciled' });
+    await service.reconcile('operator', booking.id, 'Verify recorded method');
+    expect(tx.payment.update).not.toHaveBeenCalled();
+    expect(tx.paymentAudit.create).not.toHaveBeenCalled();
+    expect(assignments.process).not.toHaveBeenCalled();
   });
 
   it('keeps checkout private to the owning customer', async () => {
