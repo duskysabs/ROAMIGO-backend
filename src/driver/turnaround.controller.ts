@@ -33,6 +33,24 @@ export class DriverTurnaroundController {
   ) {
     return this.turnarounds.reportIssue(request.user!.id, turnaroundId, dto.description);
   }
+
+  @Post(':turnaroundId/release')
+  release(
+    @Req() request: AuthenticatedRequest,
+    @Param('turnaroundId', ParseUUIDPipe) turnaroundId: string,
+    @Body() dto: TurnaroundReasonDto,
+  ) {
+    return this.turnarounds.release(request.user!.id, turnaroundId, dto.reason, true);
+  }
+
+  @Post(':turnaroundId/resolve-issue')
+  resolveIssue(
+    @Req() request: AuthenticatedRequest,
+    @Param('turnaroundId', ParseUUIDPipe) turnaroundId: string,
+    @Body() dto: TurnaroundReasonDto,
+  ) {
+    return this.turnarounds.resolveIssue(request.user!.id, turnaroundId, dto.reason, true);
+  }
 }
 
 @Controller('staff/turnarounds')

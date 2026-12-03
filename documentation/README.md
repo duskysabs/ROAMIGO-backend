@@ -72,4 +72,7 @@ The backend uses:
 
 Real passwords, database connection strings, API secrets, access tokens, and refresh tokens must never be included in these documents or committed to Git.
 
-## Links
+## Operations records
+
+See [Operations records and Driver readiness](operations-records.md) for the consolidated frontend read models, Driver-owned turnaround policy and current verification limits.
+

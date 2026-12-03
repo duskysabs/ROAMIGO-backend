@@ -92,4 +92,41 @@ describe('TurnaroundService', () => {
     await expect(service.release('operator-user', record.id, 'Checks complete')).rejects.toBeInstanceOf(ConflictException);
     expect(tx.resourceHold.update).not.toHaveBeenCalled();
   });
+
+  it('lets the owning active Driver release ready resources with an audit', async () => {
+    const { record, tx, service } = setup();
+    record.status = TurnaroundStatus.READY;
+    record.cleaningCompletedAt = record.inspectionCompletedAt = record.refuelingCompletedAt = new Date();
+    await service.release('driver-user', record.id, 'Checks done, ready for bookings', true);
+    expect(tx.userProfile.findUnique).not.toHaveBeenCalled();
+    expect(tx.turnaround.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      events: { create: { actorUserId: 'driver-user', action: 'RELEASED', reason: 'Checks done, ready for bookings' } },
+    }) }));
+    expect(tx.driver.update).toHaveBeenCalled();
+  });
+
+  it('denies Driver release of another Driver resources before any write', async () => {
+    const { record, tx, service } = setup();
+    record.driverId = 'other-driver';
+    await expect(service.release('driver-user', record.id, 'Ready for bookings', true)).rejects.toBeInstanceOf(NotFoundException);
+    expect(tx.resourceHold.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps Driver release blocked by incomplete checks and maintenance', async () => {
+    const { record, tx, service } = setup();
+    await expect(service.release('driver-user', record.id, 'Ready for bookings', true)).rejects.toBeInstanceOf(ConflictException);
+    record.status = TurnaroundStatus.READY;
+    record.cleaningCompletedAt = record.inspectionCompletedAt = record.refuelingCompletedAt = new Date();
+    tx.maintenanceRecord.count.mockResolvedValue(1);
+    await expect(service.release('driver-user', record.id, 'Ready for bookings', true)).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.resourceHold.update).not.toHaveBeenCalled();
+  });
+
+  it('requires ownership for Driver issue resolution', async () => {
+    const { record, tx, service } = setup();
+    record.issueReportedAt = new Date();
+    record.driverId = 'other-driver';
+    await expect(service.resolveIssue('driver-user', record.id, 'Issue repaired', true)).rejects.toBeInstanceOf(NotFoundException);
+    expect(tx.turnaround.update).not.toHaveBeenCalled();
+  });
 });

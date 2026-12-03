@@ -1,0 +1,192 @@
+{
+  "info": {
+    "name": "ROAMIGO Operations Records and Driver Readiness",
+    "description": "Focused contract examples for consolidated record reads and owned Driver readiness. Writes require runWrites=true and prepared synthetic fixtures. No execution evidence is claimed.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "recordResource",
+      "value": "payments"
+    },
+    {
+      "key": "recordsMonth",
+      "value": "2026-12"
+    },
+    {
+      "key": "turnaroundId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Read operational records",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/staff/records/{{recordResource}}?page=1&limit=30&month={{recordsMonth}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Read succeeds', () => pm.response.to.have.status(200));",
+              "pm.test('Bounded records response', () => { const body=pm.response.json(); pm.expect(body.rows).to.be.an('array'); pm.expect(body.metrics).to.be.an('array'); pm.expect(body.total).to.be.a('number'); pm.expect(body.page).to.eql(1); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read booking and Driver activity",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/staff/records/bookings/{{bookingId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Booking exists', () => pm.response.to.have.status(200));",
+              "pm.test('Summary matches selected booking', () => pm.expect(pm.response.json().rows[0].bookingId).to.eql(pm.variables.get('bookingId')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Read own editable profile",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{staffToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/user-profiles/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Profile is readable', () => pm.response.to.have.status(200));",
+              "pm.test('Only editable profile fields are returned', () => pm.expect(Object.keys(pm.response.json()).sort()).to.eql(['firstName','homeAddress','lastName','phoneNumber']));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Driver resolve-issue",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{driverToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/driver/turnarounds/{{turnaroundId}}/resolve-issue",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"reason\": \"Synthetic readiness confirmation\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get('runWrites') !== 'true') pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Owned command succeeds', () => pm.response.to.have.status(201));",
+              "pm.test('Turnaround identity is retained', () => pm.expect(pm.response.json().id).to.eql(pm.variables.get('turnaroundId')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Driver release",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{driverToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/driver/turnarounds/{{turnaroundId}}/release",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"reason\": \"Synthetic readiness confirmation\"}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get('runWrites') !== 'true') pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Owned command succeeds', () => pm.response.to.have.status(201));",
+              "pm.test('Turnaround identity is retained', () => pm.expect(pm.response.json().id).to.eql(pm.variables.get('turnaroundId')));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
