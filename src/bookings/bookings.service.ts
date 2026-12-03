@@ -26,7 +26,7 @@ import { requireStaffOperator } from '../common/staff-operator.js';
 import { TourPackagesReader } from '../tour-packages/tour-packages.reader.js';
 import { VehicleTypesReader } from '../vehicle-types/vehicle-types.reader.js';
 import { assertBookingTransition } from './booking-transition.policy.js';
-import { paymentDeadline } from '../payment-policies/payment-deadline.js';
+import { paymentDeadline, requiresPaymentDeadlineReview } from '../payment-policies/payment-deadline.js';
 
 type BookingOrigin =
   | { salesChannel: 'ONLINE'; operatorUserId?: never; reason?: never }
@@ -375,9 +375,13 @@ export class BookingsService {
         await tx.$queryRaw`SELECT pg_advisory_xact_lock_shared(190016)::text`;
         const policy = await tx.paymentPolicy.findFirst({ where: { isActive: true } });
         const submittedAt = new Date();
+        const paymentDueAt = policy ? paymentDeadline(policy, new Date(snapshot.startDatetime), submittedAt) : null;
+        const requiresPaymentReview = policy?.lateBookingMode === 'REVIEW' && paymentDueAt !== null && paymentDueAt <= submittedAt;
+        const submissionStatus = requiresPaymentReview ? BookingStatus.BOOKING_REVIEW : initialStatus;
+        assertBookingTransition(BookingStatus.DRAFT, submissionStatus);
         const deadline = policy ? {
-          paymentDueAt: paymentDeadline(policy, new Date(snapshot.startDatetime), submittedAt),
-          paymentPolicySnapshot: { policyId: policy.id, timezone: 'Asia/Manila', daysBefore: policy.daysBefore, cutoffMinute: policy.cutoffMinute, lateBookingMode: policy.lateBookingMode, graceMinutes: policy.graceMinutes, appliedAt: submittedAt.toISOString(), automaticCancellationEnabled: false },
+          paymentDueAt,
+          paymentPolicySnapshot: { policyId: policy.id, timezone: 'Asia/Manila', daysBefore: policy.daysBefore, cutoffMinute: policy.cutoffMinute, lateBookingMode: policy.lateBookingMode, graceMinutes: policy.graceMinutes, requiresPaymentReview, appliedAt: submittedAt.toISOString(), automaticCancellationEnabled: false },
         } : {};
         const booking = await tx.booking.create({
           data: {
@@ -391,7 +395,7 @@ export class BookingsService {
             startDatetime: new Date(snapshot.startDatetime),
             endDatetime: new Date(snapshot.endDatetime),
             passengerCount: snapshot.passengerCount,
-            bookingStatus: initialStatus,
+            bookingStatus: submissionStatus,
             totalDistanceKm: quote.totalDistanceKm,
             estimatedDurationMinutes: quote.estimatedDurationMinutes,
             finalQuotedPrice: quote.finalQuotedPrice,
@@ -433,13 +437,13 @@ export class BookingsService {
             bookingId: booking.id,
             actorUserId: origin.operatorUserId ?? customerUserId,
             previousState: BookingStatus.DRAFT,
-            nextState: initialStatus,
-            reason: origin.operatorUserId ? `Face-to-face booking: ${origin.reason}` : hasInternalVehicle
+            nextState: submissionStatus,
+            reason: requiresPaymentReview ? 'Payment cutoff passed; Staff review required before any payment or allocation' : origin.operatorUserId ? `Face-to-face booking: ${origin.reason}` : hasInternalVehicle
               ? 'Customer accepted server-issued quote'
               : 'Customer requested staff review because no internal vehicle was available',
           },
         });
-        if (initialStatus === BookingStatus.BOOKING_REVIEW) {
+        if (submissionStatus === BookingStatus.BOOKING_REVIEW) {
           const recipients = await tx.userProfile.findMany({
             where: {
               role: { in: [UserRole.ADMIN, UserRole.STAFF] },
@@ -452,9 +456,9 @@ export class BookingsService {
               data: recipients.map(({ userId }) => ({
                 recipientUserId: userId,
                 notificationType: NotificationType.BOOKING,
-                title: 'Booking requires resource review',
-                message: `Booking ${booking.id} requires an outsourced vehicle and driver review.`,
-                actionUrl: `/staff/booking-reviews/${booking.id}`,
+                title: requiresPaymentReview ? 'Booking requires payment deadline review' : 'Booking requires resource review',
+                message: requiresPaymentReview ? `Booking ${booking.id} was requested after its payment cutoff. Review the schedule with the Customer; payment and allocation remain blocked.` : `Booking ${booking.id} requires an outsourced vehicle and driver review.`,
+                actionUrl: `/staff/bookings/${booking.id}?review=1`,
               })),
             });
           }
@@ -649,6 +653,7 @@ export class BookingsService {
       createdAt: booking.createdAt,
       paymentDueAt: booking.paymentDueAt ?? null,
       paymentPolicy: booking.paymentPolicySnapshot ?? null,
+      requiresPaymentReview: requiresPaymentDeadlineReview(booking.paymentPolicySnapshot),
       tourPackage: booking.tourPackage
         ? { id: booking.tourPackage.id, name: booking.tourPackage.packageName }
         : null,

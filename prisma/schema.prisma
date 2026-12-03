@@ -381,7 +381,7 @@ model VehicleType {
 model PaymentPolicy {
   id String @id @default(uuid()) @db.Uuid @map("payment_policy_id")
   daysBefore Int @map("days_before")
-  cutoffMinute Int @map("cutoff_minute")
+  cutoffMinute Int? @map("cutoff_minute")
   lateBookingMode String @db.VarChar(10) @map("late_booking_mode")
   graceMinutes Int @map("grace_minutes")
   isActive Boolean @default(false) @map("is_active")

@@ -33,6 +33,9 @@ describe('Admin payment policy HTTP boundary', () => {
     policies.activate.mockResolvedValue({ id: actor });
     await request(app.getHttpServer()).post('/admin/payment-policies/activate').set('Authorization','Bearer synthetic').send(body).expect(201);
     expect(policies.activate).toHaveBeenCalledWith(actor, body);
+    const relative = { ...body, cutoffMinute: null, lateBookingMode: 'REVIEW' };
+    await request(app.getHttpServer()).post('/admin/payment-policies/activate').set('Authorization','Bearer synthetic').send(relative).expect(201);
+    expect(policies.activate).toHaveBeenCalledWith(actor, relative);
     policies.activate.mockClear();
     for (const invalid of [{ ...body, confirmed: false }, { ...body, daysBefore: 31 }, { ...body, cutoffMinute: 1440 }, { ...body, expectedActiveId: 'unknown' }, { ...body, role: 'ADMIN' }, { ...body, automaticCancellationEnabled: true }]) {
       await request(app.getHttpServer()).post('/admin/payment-policies/activate').set('Authorization','Bearer synthetic').send(invalid).expect(400);

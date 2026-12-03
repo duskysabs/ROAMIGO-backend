@@ -1,5 +1,9 @@
 # Admin payment deadline policies
 
+The [departure-relative policy extension](departure-relative-payment-policy.md)
+adds nullable cutoffs and payment review for after-cutoff requests. The original
+fixed-time contract below remains supported.
+
 Issue #94 under #16. User decision: calendar days before departure in
 Asia/Manila, initially suggesting three days, with settings owned by Admin.
 No active policy or cutoff time is seeded. No hosted migration is performed.

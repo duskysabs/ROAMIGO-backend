@@ -711,6 +711,14 @@ describe('Manual payments and allocation on isolated Postgres', () => {
     await expect(prisma.booking.update({ where: { id: trip.id }, data: { paymentDueAt: new Date('2099-12-08') } })).rejects.toThrow();
     await expect(prisma.paymentPolicy.update({ where: { id: first.id }, data: { daysBefore: 1 } })).rejects.toThrow();
     expect(await prisma.$queryRaw<Array<{ allowed: boolean }>>`SELECT has_table_privilege('authenticated', 'public.payment_policy', 'SELECT,INSERT,UPDATE,DELETE') AS allowed`).toEqual([{ allowed: false }]);
+    const current = await prisma.paymentPolicy.findFirstOrThrow({ where: { isActive: true } });
+    const relative = await policies.activate(actorUserId, { ...command, cutoffMinute: null, lateBookingMode: 'REVIEW', expectedActiveId: current.id });
+    expect(relative).toMatchObject({ cutoffMinute: null, daysBefore: 3, lateBookingMode: 'REVIEW', graceMinutes: 0 });
+    expect((await prisma.booking.findUniqueOrThrow({ where: { id: trip.id } })).paymentDueAt?.toISOString()).toBe('2099-12-07T09:00:00.000Z');
+    await expect(prisma.paymentPolicy.update({ where: { id: relative.id }, data: { cutoffMinute: 600 } })).rejects.toThrow();
+    for (const invalid of [{ cutoffMinute: null, daysBefore: 0, graceMinutes: 0 }, { cutoffMinute: null, daysBefore: 3, graceMinutes: 1 }]) {
+      await expect(prisma.paymentPolicy.create({ data: { ...invalid, lateBookingMode: 'REVIEW', createdByAdminId: actorUserId } })).rejects.toThrow();
+    }
   });
   it('blocks overdue checkout reuse and retains late verified funds in the support queue without allocation', async () => {
     const trip = await prisma.booking.create({ data: { customerUserId, vehicleTypeId, salesChannel: BookingSalesChannel.ONLINE, bookingType: BookingType.CUSTOM_TRIP, startDatetime: new Date('2099-12-20T04:00:00Z'), endDatetime: new Date('2099-12-20T05:00:00Z'), passengerCount: 1, bookingStatus: BookingStatus.AWAITING_PAYMENT, totalDistanceKm: '1.00', estimatedDurationMinutes: 60, finalQuotedPrice: '1200.00', paymentDueAt: new Date('2000-01-01'), paymentPolicySnapshot: { policyId: randomUUID(), timezone: 'Asia/Manila' } } });

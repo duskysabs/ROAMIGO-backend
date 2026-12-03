@@ -23,7 +23,14 @@ describe('Admin payment policy activation', () => {
   it('rejects stale activation and incompatible grace settings', async () => {
     const { tx, service } = setup(); tx.paymentPolicy.findFirst.mockResolvedValue({ id: 'other' });
     await expect(service.activate('admin', request)).rejects.toMatchObject({ status: 409 });
-    expect(() => service.activate('admin', { ...request, graceMinutes: 30 })).toThrow('Use zero grace for rejection or a positive grace period');
+    expect(() => service.activate('admin', { ...request, graceMinutes: 30 })).toThrow('Use zero grace for rejection or review, or a positive grace period');
     expect(tx.paymentPolicy.create).not.toHaveBeenCalled();
+  });
+  it('activates departure-relative review policy and rejects same-day or implicit grace settings', async () => {
+    const { tx, service } = setup();
+    await service.activate('admin', { ...request, cutoffMinute: null, lateBookingMode: 'REVIEW' });
+    expect(tx.paymentPolicy.create).toHaveBeenCalledWith({ data: expect.objectContaining({ cutoffMinute: null, daysBefore: 3, lateBookingMode: 'REVIEW', graceMinutes: 0 }) });
+    expect(() => service.activate('admin', { ...request, cutoffMinute: null, daysBefore: 0 })).toThrow('at least one calendar day');
+    expect(() => service.activate('admin', { ...request, lateBookingMode: 'REVIEW', graceMinutes: 30 })).toThrow('zero grace');
   });
 });

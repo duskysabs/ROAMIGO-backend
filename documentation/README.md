@@ -34,6 +34,7 @@ This directory contains the technical documentation for the ROAMIGO backend.
 
 - [Manual payments and initial assignment](./api/manual-payments-and-assignment.md): full-payment verification, operator access and durable allocation requests.
 - [Verified PayMongo payment methods](./api/paymongo-payment-methods.md): actual paid source, exact wallet audit evidence and safe historical enrichment.
+- [Departure-relative payment policy](./api/departure-relative-payment-policy.md): match each trip clock time and route after-cutoff submissions to Staff review.
 - [Manual payment database verification](./testing/manual-payments-postgres.md): migration preflight and isolated database checks.
 
 - [Booking MVP contract](./api/booking-mvp-contract.md) — Customer catalog, quote preview, booking, and state semantics.
