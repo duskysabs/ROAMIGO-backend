@@ -1,0 +1,37 @@
+{
+  "info": {
+    "name": "ROAMIGO Staff Workspace",
+    "description": "Read staff calendar schedules, customer records, and monthly booking totals. Use an active non-driver Staff or Administrator token. Set workspaceResource to calendar, customers, or reports.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "workspaceResource", "value": "calendar" },
+    { "key": "workspaceMonth", "value": "2026-12" }
+  ],
+  "item": [
+    {
+      "name": "Read staff workspace records",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{staffToken}}" }
+        ],
+        "url": "{{baseUrl}}/staff/workspace/{{workspaceResource}}?month={{workspaceMonth}}&page=1&limit=20",
+        "description": "Select calendar, customers, or reports using workspaceResource. Month is required for calendar and reports and uses Manila time. Calendar and customers return paginated records. Reports returns complete status totals for the selected departure month."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Staff workspace request succeeds', () => pm.response.to.have.status(200));",
+              "pm.test('Response contains records and a total', () => { const body = pm.response.json(); pm.expect(body.items).to.be.an('array'); pm.expect(body.total).to.be.a('number'); pm.expect(body.total).to.be.at.least(0); });",
+              "pm.test('Response matches the selected workspace contract', () => { const body = pm.response.json(); if (pm.variables.get('workspaceResource') === 'reports') { pm.expect(body.month).to.eql(pm.variables.get('workspaceMonth')); pm.expect(body.items.reduce((total, item) => total + item.bookings, 0)).to.eql(body.total); } else { pm.expect(body.page).to.eql(1); pm.expect(body.limit).to.eql(20); pm.expect(body.items.length).to.be.at.most(20); } });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

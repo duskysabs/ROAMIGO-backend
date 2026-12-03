@@ -24,7 +24,8 @@ describe('Scalar and OpenAPI documentation', () => {
     const response = await request(app.getHttpServer()).get('/openapi.json').expect(200);
     const operations = Object.values(response.body.paths as Record<string, Record<string, unknown>>)
       .flatMap(path => Object.keys(path).filter(method => ['get', 'post', 'put', 'patch', 'delete'].includes(method)));
-    expect(operations).toHaveLength(103);
+    expect(operations).toHaveLength(104);
+    expect(response.body.paths['/staff/workspace/{resource}'].get.security).toEqual([{ bearer: [] }]);
     for (const section of ['booking', 'accounting']) {
       expect(response.body.paths['/staff/dashboard/' + section].get.security).toEqual([{ bearer: [] }]);
     }
