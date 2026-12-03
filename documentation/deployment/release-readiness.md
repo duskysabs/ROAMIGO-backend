@@ -9,6 +9,10 @@ an intermediate milestone, not operational acceptance or full capstone completio
 Historical assessments describe their original baseline; this file owns the
 current delivery order and release gates.
 
+## Payment deadline worker update, November 30
+
+Backend #97 and #93 and frontend #36 are merged. Issue #98 adds bounded, default-off online deadline processing and a new Admin policy opt-in, with frontend #37. Existing bookings remain opted out. The isolated worker database rehearsal passed 19 migrations and 31 integration tests using stubbed provider HTTP. A durable scheduler with continuation/error recovery and a paired browser rehearsal remain release gates. See [worker runbook](../api/payment-deadline-worker.md). No hosted execution is enabled.
+
 ## Verified delivery
 
 | Area | Delivered evidence | Remaining boundary |

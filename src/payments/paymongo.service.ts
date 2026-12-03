@@ -117,6 +117,10 @@ export class PaymongoService {
     return { reconciled: true };
   }
 
+  async reconcileDeadlineSession(sessionId: string) {
+    await this.settleVerifiedPayment(sessionId);
+  }
+
   async expireCheckout(actorUserId: string, bookingId: string, reason: string) {
     if (typeof reason !== 'string' || reason.trim().length < 3 || reason.trim().length > 500) throw new BadRequestException('An expiry reason of 3 to 500 characters is required');
     const prepare = async (tx: Prisma.TransactionClient) => {

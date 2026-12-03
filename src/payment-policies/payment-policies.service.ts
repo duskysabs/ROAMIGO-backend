@@ -26,7 +26,7 @@ export class PaymentPoliciesService {
         const retired = await tx.paymentPolicy.update({ where: { id: current.id }, data: { isActive: false } });
         await auditMasterData(tx, actorUserId, 'PAYMENT_POLICY', current.id, 'DEACTIVATE', current, retired);
       }
-      const policy = await tx.paymentPolicy.create({ data: { daysBefore: dto.daysBefore, cutoffMinute: dto.cutoffMinute, lateBookingMode: dto.lateBookingMode, graceMinutes: dto.graceMinutes, createdByAdminId: actorUserId, isActive: true } });
+      const policy = await tx.paymentPolicy.create({ data: { daysBefore: dto.daysBefore, cutoffMinute: dto.cutoffMinute, lateBookingMode: dto.lateBookingMode, graceMinutes: dto.graceMinutes, automaticCancellationEnabled: dto.automaticCancellationEnabled === true, createdByAdminId: actorUserId, isActive: true } });
       await auditMasterData(tx, actorUserId, 'PAYMENT_POLICY', policy.id, 'ACTIVATE', null, policy);
       return policy;
     }, { timeout: 15_000 });

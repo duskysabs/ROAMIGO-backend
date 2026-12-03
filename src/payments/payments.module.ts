@@ -5,6 +5,7 @@ import { AssignmentsModule } from '../assignments/assignments.module.js';
 import { PaymentsController } from './payments.controller.js';
 import { PaymentsService } from './payments.service.js';
 import { PaymongoService } from './paymongo.service.js';
+import { PaymentDeadlinesService } from './payment-deadlines.service.js';
 
-@Module({ imports: [AuthModule, PrismaModule, AssignmentsModule], controllers: [PaymentsController], providers: [PaymentsService, PaymongoService] })
+@Module({ imports: [AuthModule, PrismaModule, AssignmentsModule], controllers: [PaymentsController], providers: [PaymentsService, PaymongoService, PaymentDeadlinesService] })
 export class PaymentsModule {}

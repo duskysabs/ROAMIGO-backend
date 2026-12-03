@@ -15,6 +15,7 @@ No active policy or cutoff time is seeded. No hosted migration is performed.
   "cutoffMinute": 1020,
   "lateBookingMode": "REJECT",
   "graceMinutes": 0,
+  "automaticCancellationEnabled": false,
   "expectedActiveId": null,
   "confirmed": true
 }
@@ -25,7 +26,9 @@ Days range from 0 to 30, cutoff minutes from 0 to 1439. REJECT requires zero
 grace; GRACE requires 1 to 10080 minutes. A same-day cutoff or grace period must
 still precede the requested departure. Expected active ID is null only when no
 policy is active; otherwise use the displayed version UUID. No caller-owned
-actor, timezone, automatic-cancellation or status fields are accepted.
+actor, timezone or status fields are accepted. The optional boolean
+automaticCancellationEnabled defaults false; enabling it affects only new
+bookings and still requires the separately enabled [deadline worker](payment-deadline-worker.md).
 
 Active non-driver Admin authorization is rechecked in the data transaction.
 Activation serializes with other activations and new booking policy reads. It
@@ -59,7 +62,9 @@ review resolution needs a separate explicit policy, not silent recalculation.
 
 ## Current release limits
 
-Automatic cancellation and reminder scheduling are not enabled. The follow-up
+The verified [deadline worker](payment-deadline-worker.md) is available but server
+execution defaults off. Existing policies and booking snapshots retain opt-out.
+No reminder schedule is implemented. The follow-up
 [overdue support slice](payment-deadline-queue.md) blocks new/resumed PayMongo
 checkout requests after stored deadlines and holds late confirmations for review.
 A deadline is not proof that an expiry worker exists. Do not

@@ -1,3 +1,4 @@
+import { PaymentDeadlinesService } from '../../src/payments/payment-deadlines.service.js';
 import { PaymentPoliciesService } from '../../src/payment-policies/payment-policies.service.js';
 import { createHmac, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -318,6 +319,52 @@ describe('Manual payments and allocation on isolated Postgres', () => {
       expect(await prisma.paymongoCheckout.count({ where: { bookingId: trip.id, sessionId } })).toBe(1);
       expect(await prisma.assignmentRequest.count({ where: { bookingId: trip.id } })).toBe(0);
       expect(allocation.process).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
+  });
+
+
+  it('recovers deadline cancellation after provider closure and local rollback, exactly once', async () => {
+    const due = async (enabled: boolean) => prisma.booking.create({ data: {
+      customerUserId, vehicleTypeId, salesChannel: BookingSalesChannel.ONLINE, bookingType: BookingType.CUSTOM_TRIP,
+      startDatetime: new Date('2099-11-01T08:00:00Z'), endDatetime: new Date('2099-11-01T10:00:00Z'), passengerCount: 1,
+      bookingStatus: BookingStatus.AWAITING_PAYMENT, totalDistanceKm: '1.00', estimatedDurationMinutes: 120, finalQuotedPrice: '1200.00',
+      paymentDueAt: new Date('2000-01-01'), paymentPolicySnapshot: { automaticCancellationEnabled: enabled },
+    } });
+    const trip = await due(true);
+    const optedOut = await due(false);
+    const sessionId = 'cs_' + randomUUID().replaceAll('-', '');
+    const payment = await prisma.payment.create({ data: { bookingId: trip.id, amount: '1200.00', paymentMethod: PaymentMethod.OTHER, paymentChannel: PaymentChannel.ONLINE, paymentStatus: PaymentStatus.PENDING, provider: 'paymongo:test', providerReference: sessionId } });
+    await prisma.paymongoCheckout.create({ data: { bookingId: trip.id, sessionId, checkoutUrl: 'https://checkout.paymongo.com/' + sessionId } });
+    let providerStatus = 'active';
+    vi.stubEnv('PAYMENT_DEADLINE_WORKER_ENABLED', 'true');
+    vi.stubEnv('PAYMONGO_TEST_SECRET_KEY', 'sk_test_synthetic');
+    vi.stubGlobal('fetch', vi.fn(async (url) => {
+      if (String(url).endsWith('/expire')) providerStatus = 'expired';
+      return { ok: true, json: async () => ({ data: { id: sessionId, attributes: { livemode: false, status: providerStatus, payments: [] } } }) };
+    }));
+    try {
+      const failingPrisma = new Proxy(prisma, { get(target, key) {
+        if (key === '$transaction') return (work: (tx: Prisma.TransactionClient) => Promise<unknown>) => target.$transaction(tx => work(new Proxy(tx, { get(client, field) {
+          if (field === 'notification') return { createMany: async () => { throw new Error('Synthetic notification failure'); } };
+          return Reflect.get(client, field);
+        } })));
+        return Reflect.get(target, key);
+      } });
+      const reconcileDeadlineSession = vi.fn();
+      const failing = new PaymentDeadlinesService(failingPrisma as never, { reconcileDeadlineSession } as never);
+      expect((await failing.process(100, true)).errors).toBeGreaterThan(0);
+      expect(providerStatus).toBe('expired');
+      expect((await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } })).paymentStatus).toBe(PaymentStatus.PENDING);
+      expect(await prisma.bookingCancellation.count({ where: { bookingId: trip.id } })).toBe(0);
+      const worker = new PaymentDeadlinesService(prisma as never, { reconcileDeadlineSession } as never);
+      await Promise.all([worker.process(100, true), worker.process(100, true)]);
+      expect(await prisma.bookingCancellation.findUnique({ where: { bookingId: trip.id } })).toMatchObject({ actorSource: 'SYSTEM', requestedByUserId: null, cancellationCategory: 'PAYMENT_DEADLINE' });
+      expect(await prisma.bookingTransition.count({ where: { bookingId: trip.id, nextState: BookingStatus.CANCELLED } })).toBe(1);
+      expect(await prisma.paymentAudit.count({ where: { paymentId: payment.id, action: 'CHECKOUT_EXPIRED' } })).toBe(1);
+      expect(await prisma.notification.count({ where: { recipientUserId: customerUserId, actionUrl: '/my-bookings/' + trip.id, title: 'Booking cancelled after payment deadline' } })).toBe(1);
+      expect(await prisma.assignmentRequest.count({ where: { bookingId: trip.id } })).toBe(0);
+      expect((await prisma.booking.findUniqueOrThrow({ where: { id: optedOut.id } })).bookingStatus).toBe(BookingStatus.AWAITING_PAYMENT);
+      expect(reconcileDeadlineSession).not.toHaveBeenCalled();
     } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
   });
 
