@@ -27,6 +27,7 @@ import { TourPackagesReader } from '../tour-packages/tour-packages.reader.js';
 import { VehicleTypesReader } from '../vehicle-types/vehicle-types.reader.js';
 import { assertBookingTransition } from './booking-transition.policy.js';
 import { paymentDeadline, requiresPaymentDeadlineReview } from '../payment-policies/payment-deadline.js';
+import { assertAdvanceNotice } from '../booking-options/advance-policy.js';
 
 type BookingOrigin =
   | { salesChannel: 'ONLINE'; operatorUserId?: never; reason?: never }
@@ -196,6 +197,7 @@ export class BookingsService {
 
   private async issueScopedQuote(customerUserId: string, dto: CreateBookingDto, origin: BookingOrigin) {
     this.validateCreateRequest(dto);
+    if (origin.salesChannel === BookingSalesChannel.ONLINE) await assertAdvanceNotice(this.prisma, dto.startDatetime);
     const selection = await this.validateBookingSelections(dto);
     const routePreview =
       dto.bookingType === BookingType.CUSTOM_TRIP
@@ -250,7 +252,10 @@ export class BookingsService {
           await this.requireFaceToFaceOperator(tx, origin.operatorUserId!, customerUserId);
           return createQuote(tx);
         }, { timeout: 15_000 })
-      : await createQuote(this.prisma);
+      : await this.prisma.$transaction(async tx => {
+          await assertAdvanceNotice(tx, dto.startDatetime, true);
+          return createQuote(tx);
+        });
     return {
       quoteId: stored.id,
       currency: 'PHP',
@@ -352,6 +357,7 @@ export class BookingsService {
         if (origin.operatorUserId) await this.requireFaceToFaceOperator(tx, origin.operatorUserId, customerUserId);
         const retry = await this.findSubmission(tx, customerUserId, command, origin);
         if (retry) return retry;
+        if (origin.salesChannel === BookingSalesChannel.ONLINE) await assertAdvanceNotice(tx, snapshot.startDatetime, true);
         // Claim before writing the booking so only one request can consume a quote.
         // A failed transaction rolls this claim back with the booking write.
         const claimed = await tx.bookingQuote.updateMany({

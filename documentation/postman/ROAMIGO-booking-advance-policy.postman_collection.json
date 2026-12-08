@@ -1,0 +1,37 @@
+{
+  "info": {
+    "name": "ROAMIGO Booking Advance Notice",
+    "description": "Contract examples for backend #115 and frontend #59. Use synthetic non-production data. Policy writes require runWrites=true. No execution evidence is claimed.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [{ "key": "minimumAdvanceDays", "value": "3" }],
+  "item": [
+    {
+      "name": "Read public booking notice policy",
+      "request": { "method": "GET", "url": "{{baseUrl}}/booking-options/advance-policy" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Policy is available', () => pm.response.to.have.status(200));",
+        "pm.test('Manila policy contract', () => { const p=pm.response.json(); pm.expect(p.minimumAdvanceDays).to.be.at.least(1); pm.expect(p.timezone).to.eql('Asia/Manila'); pm.expect(p.earliestDepartureDate).to.match(/^\\d{4}-\\d{2}-\\d{2}$/); pm.expect(p.version).to.be.at.least(1); });"
+      ] } }]
+    },
+    {
+      "name": "Read current administrator policy version",
+      "request": { "method": "GET", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }], "url": "{{baseUrl}}/admin/booking-advance-policy" },
+      "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": [
+        "pm.test('Administrator read succeeds', () => pm.response.to.have.status(200));",
+        "if(pm.response.code===200) pm.collectionVariables.set('advancePolicyVersion',pm.response.json().version);"
+      ] } }]
+    },
+    {
+      "name": "Update policy with current version",
+      "request": { "method": "PATCH", "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }, { "key": "Content-Type", "value": "application/json" }], "url": "{{baseUrl}}/admin/booking-advance-policy", "body": { "mode": "raw", "raw": "{\"minimumAdvanceDays\": {{minimumAdvanceDays}}, \"expectedVersion\": {{advancePolicyVersion}}}" } },
+      "event": [
+        { "listen": "prerequest", "script": { "type": "text/javascript", "exec": ["if(pm.variables.get('runWrites')!=='true') pm.execution.skipRequest();"] } },
+        { "listen": "test", "script": { "type": "text/javascript", "exec": [
+          "pm.test('Current version update succeeds', () => pm.response.to.have.status(200));",
+          "pm.test('Version advances', () => { const p=pm.response.json(); pm.expect(p.version).to.eql(Number(pm.collectionVariables.get('advancePolicyVersion'))+1); pm.expect(p.minimumAdvanceDays).to.eql(Number(pm.variables.get('minimumAdvanceDays'))); });"
+        ] } }
+      ]
+    }
+  ]
+}

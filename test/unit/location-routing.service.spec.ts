@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
+vi.mock('../../src/booking-options/advance-policy.js', () => ({ assertAdvanceNotice: vi.fn() }));
 import { LocationsService } from '../../src/locations/locations.service.js';
 import { RoutingService } from '../../src/routing/routing.service.js';
 import { BookingsService } from '../../src/bookings/bookings.service.js';

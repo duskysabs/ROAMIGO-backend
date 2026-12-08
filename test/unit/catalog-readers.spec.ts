@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+vi.mock('../../src/booking-options/advance-policy.js', () => ({ assertAdvanceNotice: vi.fn() }));
 import { Test } from '@nestjs/testing';
 import { BookingType, PackageStatus, StopType } from '../../src/generated/prisma/enums.js';
 import { TourPackagesService } from '../../src/tour-packages/tour-packages.service.js';

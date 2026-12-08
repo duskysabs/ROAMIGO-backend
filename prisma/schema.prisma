@@ -378,6 +378,16 @@ model VehicleType {
   @@schema("public")
 }
 
+model BookingAdvancePolicy {
+  id String @id @db.Uuid @map("booking_advance_policy_id")
+  minimumAdvanceDays Int @default(3) @map("minimum_advance_days")
+  version Int @default(1)
+  updatedAt DateTime @default(now()) @db.Timestamptz(3) @map("updated_at")
+
+  @@map("booking_advance_policy")
+  @@schema("public")
+}
+
 model PaymentPolicy {
   id String @id @default(uuid()) @db.Uuid @map("payment_policy_id")
   daysBefore Int @map("days_before")
