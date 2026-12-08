@@ -1,6 +1,7 @@
 import { Test, type TestingModule } from '@nestjs/testing';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../../src/booking-options/advance-policy.js', () => ({ assertAdvanceNotice: vi.fn() }));
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { BookingsService } from '../../src/bookings/bookings.service.js';
 import { PricingQuoteGateway } from '../../src/pricing/pricing-quote.gateway.js';
@@ -63,6 +64,7 @@ describe('BookingsService', () => {
             vehicle: { findFirst: findCapacityMatch },
             tourPackage: { findFirst: findTourPackage },
             bookingQuote: { create: createBookingQuote },
+            $transaction: (callback: (tx: unknown) => unknown) => callback({ bookingQuote: { create: createBookingQuote } }),
           },
         },
         {

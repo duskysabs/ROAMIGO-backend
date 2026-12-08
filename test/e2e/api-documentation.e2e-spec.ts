@@ -24,7 +24,7 @@ describe('Scalar and OpenAPI documentation', () => {
     const response = await request(app.getHttpServer()).get('/openapi.json').expect(200);
     const operations = Object.values(response.body.paths as Record<string, Record<string, unknown>>)
       .flatMap(path => Object.keys(path).filter(method => ['get', 'post', 'put', 'patch', 'delete'].includes(method)));
-    expect(operations).toHaveLength(109);
+    expect(operations).toHaveLength(112);
     for (const [path, method] of [
       ['/staff/records/{resource}', 'get'],
       ['/staff/records/bookings/{id}', 'get'],
@@ -39,6 +39,8 @@ describe('Scalar and OpenAPI documentation', () => {
       expect(response.body.paths['/staff/dashboard/' + section].get.security).toEqual([{ bearer: [] }]);
     }
     expect(response.body.paths['/health/live'].get.security).toEqual([]);
+    expect(response.body.paths['/booking-options/advance-policy'].get.security).toEqual([]);
+    expect(response.body.paths['/admin/booking-advance-policy'].patch.security).toEqual([{ bearer: [] }]);
     expect(response.body.paths['/staff/dashboard/summary'].get.security).toEqual([{ bearer: [] }]);
     expect(response.body.paths['/driver/turnarounds/{turnaroundId}/items/{item}/complete'].post.summary).toBe('Complete a turnaround checklist item');
   });

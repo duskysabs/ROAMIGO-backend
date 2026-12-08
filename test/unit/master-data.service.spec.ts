@@ -1,5 +1,6 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
+vi.mock('../../src/booking-options/advance-policy.js', () => ({ assertAdvanceNotice: vi.fn() }));
 import { AccountStatus, BookingType, UserRole, VehicleTypeName } from '../../src/generated/prisma/enums.js';
 import { VehicleTypesService } from '../../src/vehicle-types/vehicle-types.service.js';
 import { PricingConfigurationsService } from '../../src/pricing/pricing-configurations.service.js';

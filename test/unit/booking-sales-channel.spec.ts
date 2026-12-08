@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
+vi.mock('../../src/booking-options/advance-policy.js', () => ({ assertAdvanceNotice: vi.fn() }));
 import { BookingsService } from '../../src/bookings/bookings.service.js';
 import { AccountStatus, BookingSalesChannel, BookingType, UserRole } from '../../src/generated/prisma/enums.js';
 

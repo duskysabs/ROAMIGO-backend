@@ -1,5 +1,10 @@
 # Complete API endpoint coverage
 
+The booking advance notice change adds three authored requests and assertions in
+`ROAMIGO-booking-advance-policy.postman_collection.json`: public policy read,
+Administrator policy read, and version-checked Administrator update. This collection
+and the coverage checker have not been executed for this change.
+
 The local Operations records change adds authored requests in
 `ROAMIGO-operations-records.postman_collection.json` for `GET /staff/records/:resource`,
 `GET /staff/records/bookings/:id`, `GET /user-profiles/me`, and the Driver-owned
