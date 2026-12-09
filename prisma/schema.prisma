@@ -1069,3 +1069,19 @@ model Notification {
   @@map("notification")
   @@schema("public")
 }
+
+model PartnerApiKey {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name String @db.VarChar(100)
+  prefix String @db.VarChar(18)
+  secretHash String @unique @map("secret_hash") @db.VarChar(64)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz
+  requestCount BigInt @default(0) @map("request_count")
+  windowStartedAt DateTime @default(now()) @map("window_started_at") @db.Timestamptz
+  windowCount Int @default(0) @map("window_count")
+  @@map("partner_api_key")
+  @@schema("public")
+}
