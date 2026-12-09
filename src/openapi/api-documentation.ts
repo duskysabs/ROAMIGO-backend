@@ -8,6 +8,9 @@ const PUBLIC_OPERATIONS = new Set([
   'GET /',
   'POST /auth/signup',
   'POST /auth/login',
+  'POST /auth/password-recovery/request',
+  'POST /auth/password-recovery/verify',
+  'POST /auth/password-recovery/reset',
   'GET /booking-options/vehicle-types',
   'GET /booking-options/advance-policy',
   'GET /tour-packages',
@@ -23,6 +26,7 @@ const PUBLIC_OPERATIONS = new Set([
 const TAGS: Record<string, { name: string; description: string }> = {
   AppController: { name: 'Service', description: 'Basic service and welcome endpoints.' },
   AuthController: { name: 'Authentication', description: 'Customer signup, login and authenticated identity.' },
+  PasswordRecoveryController: { name: 'Authentication', description: 'Rate-limited email recovery and one-use password reset sessions.' },
   UserProfilesController: { name: 'User Profiles', description: 'Authenticated profile completion, updates and authorized profile reads.' },
   PaymentPoliciesController: { name: 'Payment Policies', description: 'Administrator-managed, versioned payment deadlines.' },
   AdvancePolicyController: { name: 'Booking Notice Policy', description: 'Administrator-managed calendar-day notice for online bookings, independent of payment deadlines.' },

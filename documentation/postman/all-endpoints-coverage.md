@@ -1,5 +1,7 @@
 # Complete API endpoint coverage
 
+The password recovery feature adds three public, rate-limited POST endpoints: `/auth/password-recovery/request`, `/auth/password-recovery/verify` and `/auth/password-recovery/reset`. Authored negative requests and assertions are in `ROAMIGO-password-recovery.postman_collection.json`. These deliberately invalid inputs cover route validation without sending mail or changing real accounts. Live and automated verification have not been run for this addition.
+
 The booking advance notice change adds three authored requests and assertions in
 `ROAMIGO-booking-advance-policy.postman_collection.json`: public policy read,
 Administrator policy read, and version-checked Administrator update. This collection
