@@ -24,6 +24,7 @@ This directory contains the technical documentation for the ROAMIGO backend.
 ### Booking API
 
 - [Scalar API reference](./api/scalar-api-reference.md): interactive OpenAPI documentation and authentication setup.
+- [Printable API reference](./api/ROAMIGO-API-Documentation.pdf): submission-ready PDF covering every documented backend endpoint and data schema.
 
 - [Staff dashboard summary](./api/dashboard-summary.md): authorized booking and accounting snapshot definitions.
 
