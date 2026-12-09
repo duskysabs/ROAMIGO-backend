@@ -75,6 +75,17 @@ describe('BookingsService quote lifecycle', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('requires a new quote when stored Custom Trip evidence predates Cebu validation', async () => {
+    const prisma = {
+      booking: { findFirst: vi.fn().mockResolvedValue(null) },
+      bookingQuote: { findFirst: vi.fn().mockResolvedValue({ requestSnapshot: snapshot }) },
+      $transaction: vi.fn(),
+    };
+    const service = new BookingsService(prisma as never, {} as never, {} as never, {} as never, {} as never);
+    await expect(service.submitQuote('customer', command)).rejects.toMatchObject({ response: { code: 'LOCATION_SERVICE_AREA_REQUOTE' } });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('rejects reuse of the customer key for another quote', async () => {
     const prisma = {
       booking: { findFirst: vi.fn().mockResolvedValue({
@@ -123,7 +134,7 @@ describe('BookingsService quote lifecycle', () => {
       booking: { findFirst: vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({
         id: 'winner', quote: { id: command.quoteId },
       }) },
-      bookingQuote: { findFirst: vi.fn().mockResolvedValue({ requestSnapshot: snapshot }) },
+      bookingQuote: { findFirst: vi.fn().mockResolvedValue({ requestSnapshot: snapshot, routeEvidence: { serviceArea: 'CEBU_PH' } }) },
       $transaction: vi.fn().mockRejectedValue({ code: 'P2002' }),
     };
     const service = new BookingsService(prisma as never, {} as never, {} as never, {} as never, {} as never);
@@ -157,6 +168,7 @@ describe('BookingsService quote lifecycle', () => {
         findFirst: vi.fn().mockResolvedValue({
           id: command.quoteId,
           requestSnapshot: snapshot,
+          routeEvidence: { serviceArea: 'CEBU_PH' },
           pricingConfigId: '00000000-0000-4000-8000-000000000104',
           totalDistanceKm: '0.00',
           estimatedDurationMinutes: 120,
@@ -227,6 +239,7 @@ describe('BookingsService quote lifecycle', () => {
         findFirst: vi.fn().mockResolvedValue({
           id: command.quoteId,
           requestSnapshot: snapshot,
+          routeEvidence: { serviceArea: 'CEBU_PH' },
           pricingConfigId: '00000000-0000-4000-8000-000000000104',
           totalDistanceKm: '0.00',
           estimatedDurationMinutes: 120,
@@ -290,6 +303,7 @@ describe('BookingsService quote lifecycle', () => {
         findFirst: vi.fn().mockResolvedValue({
           id: command.quoteId,
           requestSnapshot: { ...snapshot, startDatetime: new Date(Date.now() + 86400000).toISOString(), endDatetime: new Date(Date.now() + 90000000).toISOString() },
+          routeEvidence: { serviceArea: 'CEBU_PH' },
           pricingConfigId: '00000000-0000-4000-8000-000000000104',
           totalDistanceKm: '0.00',
           estimatedDurationMinutes: 120,

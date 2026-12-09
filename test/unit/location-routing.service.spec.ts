@@ -39,6 +39,7 @@ describe('location and routing services', () => {
       estimatedDurationMinutes: 62,
       geometry: { type: 'MultiLineString', coordinates: [] },
       provider: 'geoapify',
+      serviceArea: 'CEBU_PH',
     });
     expect(geoapify.route).toHaveBeenCalledWith([
       { placeId: 'pickup', latitude: 10.1, longitude: 123.1 },
@@ -53,6 +54,24 @@ describe('location and routing services', () => {
     await expect(service.preview({ placeIds: Array.from({ length: 11 }, () => 'place') })).rejects.toBeInstanceOf(BadRequestException);
     expect(locations.resolve).not.toHaveBeenCalled();
     expect(geoapify.route).not.toHaveBeenCalled();
+  });
+
+  it('preserves requested stop identities when the provider returns canonical place IDs', async () => {
+    const locations = { resolve: vi.fn()
+      .mockResolvedValueOnce({ placeId: 'canonical-pickup', formattedAddress: 'Synthetic pickup', latitude: 10.1, longitude: 123.1 })
+      .mockResolvedValueOnce({ placeId: 'canonical-dropoff', formattedAddress: 'Synthetic destination', latitude: 10.2, longitude: 123.2 }) };
+    const geometry = { type: 'MultiLineString', coordinates: [[[123.1, 10.1], [123.2, 10.2]]] };
+    const geoapify = { route: vi.fn().mockResolvedValue({ distanceMeters: 12000, durationSeconds: 1800, geometry }) };
+    const service = new RoutingService(locations as never, geoapify as never);
+    const result = await service.preview({ placeIds: ['selected-pickup', 'selected-dropoff'] });
+    expect(result.stops.map(stop => stop.placeId)).toEqual(['selected-pickup', 'selected-dropoff']);
+    expect(result.stops[0]).toMatchObject({ latitude: 10.1, longitude: 123.1 });
+    expect(geoapify.route).toHaveBeenCalledWith([
+      expect.objectContaining({ placeId: 'canonical-pickup', latitude: 10.1, longitude: 123.1 }),
+      expect.objectContaining({ placeId: 'canonical-dropoff', latitude: 10.2, longitude: 123.2 }),
+    ]);
+    expect(result.geometry).toEqual(geometry);
+    expect(result.totalDistanceKm).toBe('12.00');
   });
 
   it('does not call routing after a place-resolution failure', async () => {

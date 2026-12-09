@@ -1,9 +1,10 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { MAX_LOCATION_RESULTS, MAX_PLACE_ID_LENGTH, MAX_ROUTE_STOPS } from '../common/location-limits.js';
 import { GeoapifyError } from './geoapify.error.js';
+import { CEBU_SEARCH_FILTER, CEBU_SERVICE_AREA, isCebuPlace } from './cebu-service-area.js';
 
 type Operation = 'autocomplete' | 'place-details' | 'routing';
-type Location = { placeId: string; formattedAddress: string; latitude: number; longitude: number };
+type Location = { placeId: string; formattedAddress: string; latitude: number; longitude: number; serviceArea: typeof CEBU_SERVICE_AREA };
 type Position = [number, number] | [number, number, number];
 type RouteGeometry = { type: 'LineString'; coordinates: Position[] } | { type: 'MultiLineString'; coordinates: Position[][] };
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -36,13 +37,15 @@ export class GeoapifyClient {
     const queryText = typeof text === 'string' ? text.trim() : '';
     if (queryText.length < 3 || queryText.length > 200 ||
         ((biasLat !== undefined || biasLon !== undefined) && !coordinate(biasLat, biasLon))) this.invalidInput();
-    const query = new URLSearchParams({ text: queryText, format: 'json', limit: String(MAX_LOCATION_RESULTS) });
+    const query = new URLSearchParams({ text: queryText, format: 'json', limit: String(MAX_LOCATION_RESULTS), filter: CEBU_SEARCH_FILTER, lang: 'en' });
+    query.set('bias', 'proximity:123.8854,10.3157');
     if (biasLat !== undefined && biasLon !== undefined) query.set('bias', `proximity:${biasLon},${biasLat}`);
     return this.execute('autocomplete', '/v1/geocode/autocomplete', query, (payload) => {
       if (!record(payload) || !Array.isArray(payload.results)) throw new GeoapifyError('INVALID_RESPONSE');
-      const locations = payload.results.slice(0, MAX_LOCATION_RESULTS).map(value => this.toLocation(value));
+      const candidates = payload.results.slice(0, MAX_LOCATION_RESULTS);
+      const locations = candidates.map(value => this.toLocation(value));
       if (locations.some(value => value === null)) throw new GeoapifyError('INVALID_RESPONSE');
-      return locations as Location[];
+      return (locations as Location[]).filter((_location, index) => isCebuPlace(candidates[index] as Record<string, unknown>));
     });
   }
 
@@ -54,6 +57,9 @@ export class GeoapifyClient {
       const details = payload.features.find(value => record(value) && record(value.properties) && value.properties.feature_type === 'details') ?? payload.features[0];
       const location = record(details) ? this.toLocation(details.properties) : null;
       if (!location) throw new GeoapifyError('INVALID_RESPONSE');
+      if (!record(details) || !record(details.properties) || !isCebuPlace(details.properties)) {
+        throw new BadRequestException({ statusCode: 400, code: 'LOCATION_OUTSIDE_CEBU', message: 'Choose pickup, stops and drop-off within Cebu, Philippines.', retryable: false });
+      }
       return location;
     });
   }
@@ -94,6 +100,7 @@ export class GeoapifyClient {
       }
       return normalize(payload);
     } catch (error) {
+      if (error instanceof BadRequestException) { outcome = 'OUTSIDE_SERVICE_AREA'; throw error; }
       const safe = error instanceof GeoapifyError ? error : new GeoapifyError('INVALID_RESPONSE');
       outcome = safe.failure;
       throw safe;
@@ -106,7 +113,7 @@ export class GeoapifyClient {
   private toLocation(value: unknown): Location | null {
     if (!record(value) || typeof value.place_id !== 'string' || !value.place_id.trim() || value.place_id.length > MAX_PLACE_ID_LENGTH ||
         typeof value.formatted !== 'string' || !value.formatted.trim() || !coordinate(value.lat, value.lon)) return null;
-    return { placeId: value.place_id, formattedAddress: value.formatted, latitude: value.lat as number, longitude: value.lon as number };
+    return { placeId: value.place_id, formattedAddress: value.formatted, latitude: value.lat as number, longitude: value.lon as number, serviceArea: CEBU_SERVICE_AREA };
   }
 
   private geometry(value: unknown): RouteGeometry | null {

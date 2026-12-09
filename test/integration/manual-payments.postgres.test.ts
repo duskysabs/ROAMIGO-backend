@@ -386,7 +386,7 @@ describe('Manual payments and allocation on isolated Postgres', () => {
   it('creates and replays a face-to-face booking only through its issuing operator', async () => {
     const config = await prisma.pricingConfiguration.create({ data: { vehicleTypeId, baseRate: '1200', minAdjustmentPct: '0', maxAdjustmentPct: '0', isActive: false, updatedByAdminId: actorUserId, effectiveFrom: new Date('2098-01-01') } });
     const gateway = { quote: async () => ({ pricingConfigurationId: config.id, totalDistanceKm: '10.00', estimatedDurationMinutes: 60, finalQuotedPrice: '1200.00', baseRateUsed: '1200.00', adjustmentPercentage: '0.00', modelVersion: 'synthetic' }) };
-    const routing = { preview: async () => ({ stops: [
+    const routing = { preview: async () => ({ serviceArea: 'CEBU_PH', stops: [
       { formattedAddress: 'Synthetic pickup', latitude: 10.3, longitude: 123.9 },
       { formattedAddress: 'Synthetic dropoff', latitude: 10.4, longitude: 123.9 },
     ] }) };
