@@ -5,7 +5,7 @@ import { GeoapifyError } from '../../src/geoapify/geoapify.error.js';
 
 describe('Geoapify adapter configuration and provider contracts', () => {
   const secret = 'synthetic-provider-key';
-  const place = { place_id: 'synthetic-place', formatted: 'Synthetic landmark', lat: 10.3, lon: 123.9, ignored: 'provider-only' };
+  const place = { place_id: 'synthetic-place', formatted: 'Synthetic landmark', lat: 10.3, lon: 123.9, country_code: 'ph', state: 'Cebu', ignored: 'provider-only' };
   const geometry = { type: 'MultiLineString', coordinates: [[[123.9, 10.3], [123.91, 10.31]]] };
   const fetcher = vi.fn();
   beforeEach(() => {
@@ -19,12 +19,13 @@ describe('Geoapify adapter configuration and provider contracts', () => {
     fetcher.mockResolvedValue(Response.json({ results: Array.from({ length: 12 }, () => place) }));
     const result = await new GeoapifyClient().autocomplete('  Synthetic landmark  ', 10.3, 123.9);
     expect(result).toHaveLength(8);
-    expect(result[0]).toEqual({ placeId: place.place_id, formattedAddress: place.formatted, latitude: 10.3, longitude: 123.9 });
+    expect(result[0]).toEqual({ placeId: place.place_id, formattedAddress: place.formatted, latitude: 10.3, longitude: 123.9, serviceArea: 'CEBU_PH' });
     const url = new URL(fetcher.mock.calls[0]![0]);
     expect(url.origin).toBe('https://api.geoapify.com');
     expect(url.searchParams.get('apiKey')).toBe(secret);
     expect(url.searchParams.get('text')).toBe('Synthetic landmark');
     expect(url.searchParams.get('bias')).toBe('proximity:123.9,10.3');
+    expect(url.searchParams.get('filter')).toBe('countrycode:ph|rect:123.25,9.35,124.65,11.6');
     expect(fetcher.mock.calls[0]![1]).toMatchObject({ redirect: 'error', signal: expect.any(AbortSignal) });
   });
   it('accepts a genuine empty search and prefers the details feature', async () => {
@@ -34,6 +35,29 @@ describe('Geoapify adapter configuration and provider contracts', () => {
     const client = new GeoapifyClient();
     expect(await client.autocomplete('No result')).toEqual([]);
     expect(await client.placeDetails('synthetic-place')).toMatchObject({ placeId: place.place_id });
+  });
+  it('filters outside and unverified administrative areas, not just the search rectangle', async () => {
+    fetcher.mockResolvedValue(Response.json({ results: [place,
+      { ...place, state: 'Bohol', city: 'Tagbilaran' },
+      { ...place, state: 'Negros Oriental' },
+      { ...place, state: 'Cebu', country_code: 'us' },
+      { ...place, state: undefined },
+    ] }));
+    expect(await new GeoapifyClient().autocomplete('Synthetic')).toHaveLength(1);
+  });
+  it.each(['Cebu City', 'Mandaue', 'Lapu-Lapu'])('accepts the independent Cebu city %s', async city => {
+    fetcher.mockResolvedValue(Response.json({ features: [{ properties: { ...place, state: 'Central Visayas', city, feature_type: 'details' } }] }));
+    await expect(new GeoapifyClient().placeDetails('synthetic-place')).resolves.toMatchObject({ serviceArea: 'CEBU_PH' });
+  });
+  it.each([
+    { country_code: 'us', state: 'North Carolina', lat: 35.2, lon: -80.8 },
+    { state: 'Bohol', lat: 9.65, lon: 123.85 },
+    { state: 'Negros Oriental', lat: 9.31, lon: 123.3 },
+    { state: undefined, country_code: undefined },
+    { state: 'Cebu', lat: 35.2, lon: -80.8 },
+  ])('rejects a directly submitted out-of-area place ID: %j', async admin => {
+    fetcher.mockResolvedValue(Response.json({ features: [{ properties: { ...place, ...admin, feature_type: 'details' } }] }));
+    await expect(new GeoapifyClient().placeDetails('synthetic-place')).rejects.toMatchObject({ response: { code: 'LOCATION_OUTSIDE_CEBU', statusCode: 400 } });
   });
   it('preserves waypoint order and returns only valid route metrics/geometry', async () => {
     fetcher.mockResolvedValue(Response.json({ features: [{ properties: { distance: 1234, time: 185 }, geometry }] }));

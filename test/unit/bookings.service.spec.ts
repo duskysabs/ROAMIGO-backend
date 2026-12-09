@@ -215,9 +215,10 @@ describe('BookingsService', () => {
     findCapacityMatch.mockResolvedValue({ id: 'vehicle-id' });
     previewRoute.mockResolvedValue({
       provider: 'geoapify',
+      serviceArea: 'CEBU_PH',
       totalDistanceKm: '12.35',
       estimatedDurationMinutes: 62,
-      geometry: { type: 'MultiLineString', coordinates: [] },
+      geometry: { type: 'MultiLineString', coordinates: [[[123.1, 10.1], [123.2, 10.2]]] },
       stops: [
         {
           placeId: 'pickup-place',
@@ -258,6 +259,15 @@ describe('BookingsService', () => {
         quoteId: 'quote-id',
         totalDistanceKm: '12.35',
         estimatedDurationMinutes: 62,
+        route: expect.objectContaining({
+          totalDistanceKm: '12.35',
+          estimatedDurationMinutes: 62,
+          geometry: { type: 'MultiLineString', coordinates: [[[123.1, 10.1], [123.2, 10.2]]] },
+          stops: [
+            expect.objectContaining({ placeId: 'pickup-place', formattedAddress: 'Pickup address', latitude: 10.1, longitude: 123.1 }),
+            expect.objectContaining({ placeId: 'dropoff-place', formattedAddress: 'Dropoff address', latitude: 10.2, longitude: 123.2 }),
+          ],
+        }),
       }),
     );
 
@@ -279,6 +289,7 @@ describe('BookingsService', () => {
         data: expect.objectContaining({
           routeEvidence: expect.objectContaining({
             provider: 'geoapify',
+            serviceArea: 'CEBU_PH',
             totalDistanceKm: '12.35',
           }),
           requestSnapshot: expect.objectContaining({

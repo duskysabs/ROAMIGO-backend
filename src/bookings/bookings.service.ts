@@ -20,6 +20,7 @@ import { PricingQuoteGateway } from '../pricing/pricing-quote.gateway.js';
 import { CreateBookingDto } from './dto/create-booking.dto.js';
 import { ListMyBookingsDto } from './dto/list-my-bookings.dto.js';
 import { RoutingService } from '../routing/routing.service.js';
+import { CEBU_SERVICE_AREA } from '../geoapify/cebu-service-area.js';
 import { SubmitBookingQuoteDto } from './dto/submit-booking-quote.dto.js';
 import { FaceToFaceQuoteDto } from './dto/face-to-face-booking.dto.js';
 import { requireStaffOperator } from '../common/staff-operator.js';
@@ -222,6 +223,19 @@ export class BookingsService {
     });
     const hasInternalVehicle = await this.hasEligibleInternalVehicle(dto);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    const publicRoute = routePreview ? {
+      geometry: routePreview.geometry,
+      totalDistanceKm: quote.totalDistanceKm,
+      estimatedDurationMinutes: quote.estimatedDurationMinutes,
+      stops: routePreview.stops.map((stop, index) => ({
+        placeId: dto.routePlaceIds![index],
+        serviceArea: routePreview.serviceArea,
+        locationName: stop.locationName,
+        formattedAddress: stop.formattedAddress,
+        latitude: stop.latitude,
+        longitude: stop.longitude,
+      })),
+    } : null;
     // DTO instances are not Prisma JSON values. Serialize only the validated
     // request snapshot so it is stable across class-transformer boundaries.
     const requestSnapshot = JSON.parse(
@@ -258,6 +272,7 @@ export class BookingsService {
         });
     return {
       quoteId: stored.id,
+      ...(publicRoute ? { route: publicRoute } : {}),
       currency: 'PHP',
       totalDistanceKm: quote.totalDistanceKm,
       estimatedDurationMinutes: quote.estimatedDurationMinutes,
@@ -336,6 +351,10 @@ export class BookingsService {
       );
     }
     const snapshot = quote.requestSnapshot as unknown as CreateBookingDto;
+    if (snapshot.bookingType === BookingType.CUSTOM_TRIP &&
+        (!quote.routeEvidence || typeof quote.routeEvidence !== 'object' || Array.isArray(quote.routeEvidence) || quote.routeEvidence.serviceArea !== CEBU_SERVICE_AREA)) {
+      throw new BadRequestException({ statusCode: 400, code: 'LOCATION_SERVICE_AREA_REQUOTE', message: 'Request a new quotation to verify all locations are within Cebu, Philippines.', retryable: false });
+    }
     // Recheck availability immediately before durable consumption. An
     // unavailable internal vehicle may enter the explicit review path, but it
     // never creates a reservation or assignment.

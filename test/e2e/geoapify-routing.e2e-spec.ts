@@ -9,7 +9,7 @@ import { LOCATION_RATE_LIMIT } from '../../src/geoapify/location-rate-limit.guar
 describe('Location/routing HTTP contracts with a stub provider', () => {
   let app: INestApplication;
   const fetcher = vi.fn();
-  const place = (id: string) => ({ place_id: id, formatted: 'Synthetic landmark', lat: id === 'pickup' ? 10.3 : 10.31, lon: 123.9 });
+  const place = (id: string) => ({ place_id: id, formatted: 'Synthetic landmark', lat: id === 'pickup' ? 10.3 : 10.31, lon: 123.9, country_code: 'ph', state: 'Cebu' });
   beforeEach(async () => {
     vi.stubEnv('GEOAPIFY_ENABLED', 'true'); vi.stubEnv('GEOAPIFY_API_KEY', 'synthetic-provider-key'); vi.stubEnv('GEOAPIFY_TIMEOUT_MS', '8000');
     vi.spyOn(Logger.prototype, 'log').mockImplementation(() => {});
@@ -30,7 +30,7 @@ describe('Location/routing HTTP contracts with a stub provider', () => {
 
   it('returns application-owned location data and no provider-only fields', async () => {
     const response = await request(app.getHttpServer()).get('/locations/autocomplete').query({ text: '  Synthetic  ', biasLat: '10.3', biasLon: '123.9' }).expect(200);
-    expect(response.body).toEqual([{ placeId: 'pickup', formattedAddress: 'Synthetic landmark', latitude: 10.3, longitude: 123.9 }]);
+    expect(response.body).toEqual([{ placeId: 'pickup', formattedAddress: 'Synthetic landmark', latitude: 10.3, longitude: 123.9, serviceArea: 'CEBU_PH' }]);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(new URL(fetcher.mock.calls[0]![0]).searchParams.get('text')).toBe('Synthetic');
   });
@@ -67,6 +67,15 @@ describe('Location/routing HTTP contracts with a stub provider', () => {
     fetcher.mockResolvedValue(Response.json({ features: [{ properties: { place_id: 'invalid', formatted: 'Synthetic', lat: 999, lon: 123 } }] }));
     const response = await request(app.getHttpServer()).post('/routes/preview').send({ placeIds: ['pickup', 'dropoff'] }).expect(502);
     expect(response.body.code).toBe('GEOAPIFY_INVALID_RESPONSE');
+    expect(fetcher.mock.calls.some(([url]) => new URL(url).pathname === '/v1/routing')).toBe(false);
+  });
+  it('rejects an outside-Cebu stop before calling the routing provider', async () => {
+    fetcher.mockImplementation((input: string) => {
+      const id = new URL(input).searchParams.get('id');
+      return Promise.resolve(Response.json({ features: [{ properties: { ...place(id!), state: id === 'outside' ? 'Bohol' : 'Cebu', feature_type: 'details' } }] }));
+    });
+    const response = await request(app.getHttpServer()).post('/routes/preview').send({ placeIds: ['pickup', 'outside', 'dropoff'] }).expect(400);
+    expect(response.body.code).toBe('LOCATION_OUTSIDE_CEBU');
     expect(fetcher.mock.calls.some(([url]) => new URL(url).pathname === '/v1/routing')).toBe(false);
   });
 });

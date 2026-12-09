@@ -3,6 +3,7 @@ import { GeoapifyClient } from '../geoapify/geoapify.client.js';
 import { LocationsService } from '../locations/locations.service.js';
 import { RoutePreviewDto } from './dto/route-preview.dto.js';
 import { MAX_PLACE_ID_LENGTH, MAX_ROUTE_STOPS } from '../common/location-limits.js';
+import { CEBU_SERVICE_AREA } from '../geoapify/cebu-service-area.js';
 
 @Injectable()
 export class RoutingService {
@@ -16,11 +17,13 @@ export class RoutingService {
     const stops = await Promise.all(dto.placeIds.map((placeId) => this.locations.resolve(placeId)));
     const route = await this.geoapify.route(stops);
     return {
-      stops,
+      // Keep selection identity stable when the provider canonicalizes a place ID.
+      stops: stops.map((stop, index) => ({ ...stop, placeId: dto.placeIds[index] })),
       totalDistanceKm: (route.distanceMeters / 1000).toFixed(2),
       estimatedDurationMinutes: Math.ceil(route.durationSeconds / 60),
       geometry: route.geometry,
       provider: 'geoapify',
+      serviceArea: CEBU_SERVICE_AREA,
     };
   }
 }
