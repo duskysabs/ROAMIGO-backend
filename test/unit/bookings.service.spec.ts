@@ -99,6 +99,7 @@ describe('BookingsService', () => {
         payments: { include: { refunds: { select: { refundStatus: true } } } },
         cancellation: { select: { cancellationStatus: true } },
         outsourcedDetails: true,
+        pricingCalculations: { select: { pricingBreakdown: true }, orderBy: { calculatedAt: 'desc' }, take: 1 },
       },
       orderBy: { createdAt: 'desc' },
       take: 21,
@@ -135,6 +136,7 @@ describe('BookingsService', () => {
         receivable: true,
         cancellation: { select: { cancellationStatus: true } },
         outsourcedDetails: true,
+        pricingCalculations: { select: { pricingBreakdown: true }, orderBy: { calculatedAt: 'desc' }, take: 1 },
       },
     });
   });
@@ -419,8 +421,8 @@ describe('BookingsService', () => {
     expect(quote).toHaveBeenCalledWith(
       expect.objectContaining({
         stops: [
-          { stopType: StopType.PICKUP, latitude: 14.61, longitude: 120.91 },
-          { stopType: StopType.DROPOFF, latitude: 14.71, longitude: 121.01 },
+          { stopType: StopType.PICKUP, latitude: 14.61, longitude: 120.91, plannedStopMinutes: 10 },
+          { stopType: StopType.DROPOFF, latitude: 14.71, longitude: 121.01, plannedStopMinutes: 15 },
         ],
       }),
     );

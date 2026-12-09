@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreatePricingConfigurationDto } from './dto/create-pricing-configuration.dto.js';
 import { auditMasterData, requireMasterDataAdmin } from '../common/master-data-audit.js';
+import { customTripRateFields } from './custom-trip-tariff.js';
 
 @Injectable()
 export class PricingConfigurationsService {
@@ -19,6 +20,8 @@ export class PricingConfigurationsService {
     const effectiveUntil = dto.effectiveUntil ? new Date(dto.effectiveUntil) : null;
     if (effectiveUntil && effectiveUntil <= effectiveFrom) throw new BadRequestException('Effective end must be after effective start');
     if (dto.minAdjustmentPct > dto.maxAdjustmentPct) throw new BadRequestException('Minimum adjustment cannot exceed maximum adjustment');
+    const suppliedRates = customTripRateFields.filter(field => dto[field] !== undefined && dto[field] !== null);
+    if (suppliedRates.length > 0 && suppliedRates.length !== customTripRateFields.length) throw new BadRequestException('Provide every Custom Trip rate and allowance together, or leave all Custom Trip fields empty.');
     return this.prisma.$transaction(async tx => {
       await requireMasterDataAdmin(tx, adminUserId);
       const vehicleType = await tx.vehicleType.findUnique({ where: { id: dto.vehicleTypeId }, select: { id: true } });

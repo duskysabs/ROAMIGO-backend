@@ -68,6 +68,7 @@ export class BookingsService {
         stopType: stop.stopType,
         latitude: stop.latitude,
         longitude: stop.longitude,
+        ...(stop.plannedStopMinutes ? { plannedStopMinutes: stop.plannedStopMinutes } : {}),
       })),
       tourPackageBasePrice: selection.tourPackageBasePrice,
       tourPackageDurationMinutes: selection.tourPackageDurationMinutes,
@@ -119,6 +120,7 @@ export class BookingsService {
             suggestedAmount: quote.finalQuotedPrice,
             adjustmentPercentage: quote.adjustmentPercentage,
             modelVersion: quote.modelVersion,
+            pricingBreakdown: quote.pricingBreakdown,
           },
         },
       },
@@ -140,6 +142,7 @@ export class BookingsService {
         stopType: stop.stopType,
         latitude: stop.latitude,
         longitude: stop.longitude,
+        ...(stop.plannedStopMinutes ? { plannedStopMinutes: stop.plannedStopMinutes } : {}),
       })),
       tourPackageBasePrice: selection.tourPackageBasePrice,
       tourPackageDurationMinutes: selection.tourPackageDurationMinutes,
@@ -153,6 +156,7 @@ export class BookingsService {
       estimatedDurationMinutes: quote.estimatedDurationMinutes,
       finalQuotedPrice: quote.finalQuotedPrice,
       pricingMode: quote.modelVersion,
+      pricingBreakdown: quote.pricingBreakdown,
       resourceAvailability: hasInternalVehicle
         ? 'AVAILABLE'
         : 'REVIEW_REQUIRED',
@@ -215,6 +219,7 @@ export class BookingsService {
         stopType: stop.stopType,
         latitude: stop.latitude,
         longitude: stop.longitude,
+        ...(stop.plannedStopMinutes ? { plannedStopMinutes: stop.plannedStopMinutes } : {}),
       })),
       tourPackageBasePrice: selection.tourPackageBasePrice,
       tourPackageDurationMinutes: selection.tourPackageDurationMinutes,
@@ -258,6 +263,9 @@ export class BookingsService {
         totalDistanceKm: quote.totalDistanceKm,
         estimatedDurationMinutes: quote.estimatedDurationMinutes,
         finalQuotedPrice: quote.finalQuotedPrice,
+        pricingModelVersion: quote.modelVersion,
+        baseRateUsed: quote.baseRateUsed,
+        pricingBreakdown: quote.pricingBreakdown,
         expiresAt,
       },
     });
@@ -279,6 +287,7 @@ export class BookingsService {
       finalQuotedPrice: quote.finalQuotedPrice,
       expiresAt,
       pricingMode: quote.modelVersion,
+      pricingBreakdown: quote.pricingBreakdown,
       resourceAvailability: hasInternalVehicle
         ? 'AVAILABLE'
         : 'REVIEW_REQUIRED',
@@ -290,6 +299,7 @@ export class BookingsService {
       throw new BadRequestException(
         'Custom Trip quotes require ordered location selections',
       );
+    if (dto.routeStopMinutes && (dto.routeStopMinutes.length !== dto.routePlaceIds.length || dto.routeStopMinutes.some(minutes => !Number.isSafeInteger(minutes) || minutes < 0 || minutes > 1440))) throw new BadRequestException('Stop durations must match the ordered route locations and use whole minutes from 0 to 1,440.');
     const preview = await this.routing.preview({ placeIds: dto.routePlaceIds });
     return {
       ...preview,
@@ -304,6 +314,7 @@ export class BookingsService {
         formattedAddress: stop.formattedAddress,
         latitude: stop.latitude,
         longitude: stop.longitude,
+        plannedStopMinutes: dto.routeStopMinutes?.[index] ?? 0,
       })),
     };
   }
@@ -440,7 +451,7 @@ export class BookingsService {
             pricingCalculations: {
               create: {
                 pricingConfigId: quote.pricingConfigId,
-                baseRateUsed: quote.pricingConfiguration.baseRate,
+                baseRateUsed: quote.baseRateUsed ?? quote.pricingConfiguration.baseRate,
                 distanceKm: quote.totalDistanceKm,
                 tripDurationMinutes: quote.estimatedDurationMinutes,
                 bookingDemandCount: 0,
@@ -448,7 +459,8 @@ export class BookingsService {
                 driverAvailability: hasInternalVehicle ? 1 : 0,
                 suggestedAmount: quote.finalQuotedPrice,
                 adjustmentPercentage: 0,
-                modelVersion: 'admin-fixed-v1',
+                modelVersion: quote.pricingModelVersion ?? 'admin-fixed-v1',
+                ...(quote.pricingBreakdown ? { pricingBreakdown: quote.pricingBreakdown } : {}),
               },
             },
           },
@@ -627,6 +639,7 @@ export class BookingsService {
         payments: { include: { refunds: { select: { refundStatus: true } } } },
         cancellation: { select: { cancellationStatus: true } },
         outsourcedDetails: true,
+        pricingCalculations: { select: { pricingBreakdown: true }, orderBy: { calculatedAt: 'desc' }, take: 1 },
       },
       orderBy: { createdAt: 'desc' },
       take: limit + 1,
@@ -652,6 +665,7 @@ export class BookingsService {
         receivable: true,
         cancellation: { select: { cancellationStatus: true } },
         outsourcedDetails: true,
+        pricingCalculations: { select: { pricingBreakdown: true }, orderBy: { calculatedAt: 'desc' }, take: 1 },
       },
     });
 
@@ -675,6 +689,7 @@ export class BookingsService {
       totalDistanceKm: booking.totalDistanceKm.toString(),
       estimatedDurationMinutes: booking.estimatedDurationMinutes,
       finalQuotedPrice: booking.finalQuotedPrice.toString(),
+      pricingBreakdown: booking.pricingCalculations?.[0]?.pricingBreakdown ?? null,
       createdAt: booking.createdAt,
       paymentDueAt: booking.paymentDueAt ?? null,
       paymentPolicy: booking.paymentPolicySnapshot ?? null,
