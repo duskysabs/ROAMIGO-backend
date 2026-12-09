@@ -41,6 +41,9 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
       await this.$queryRaw`SELECT version, claimed_by_user_id FROM public.booking_review_claim LIMIT 0`;
       await this.$queryRaw`SELECT actor_source FROM public.payment_audit LIMIT 0`;
       await this.$queryRaw`SELECT turnaround_id, status, released_at FROM public.turnaround LIMIT 0`;
+      await this.$queryRaw`SELECT minimum_fare, included_distance_km, included_minutes, rate_per_km, rate_per_hour, package_vehicle_surcharge FROM public.pricing_configuration LIMIT 0`;
+      await this.$queryRaw`SELECT pricing_model_version, base_rate_used, pricing_breakdown FROM public.booking_quote LIMIT 0`;
+      await this.$queryRaw`SELECT pricing_breakdown FROM public.pricing_calculation LIMIT 0`;
     } catch (error) {
       const code = typeof error === 'object' && error !== null && 'code' in error
         ? String(error.code)

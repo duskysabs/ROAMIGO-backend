@@ -26,6 +26,18 @@ describe('Master-data administration', () => {
     expect(tx.vehicleType.create).toHaveBeenCalledWith({ data: { vehicleType: VehicleTypeName.VAN, isActive: false } });
     expect(tx.masterDataAudit.create).toHaveBeenCalledWith({ data: expect.objectContaining({ actorUserId: 'admin', action: 'CREATE', recordType: 'VEHICLE_TYPE' }) });
   });
+  it('saves category tariffs as inactive versions with their separate package surcharge', async () => {
+    const { prices, tx } = setup();
+    const values = { vehicleTypeId: 'type', baseRate: 2500, minimumFare: 2500, includedDistanceKm: 40, includedMinutes: 240, ratePerKm: 25, ratePerHour: 200, packageVehicleSurcharge: 300, minAdjustmentPct: 0, maxAdjustmentPct: 0, effectiveFrom: '2099-01-01T00:00:00Z' };
+    await prices.create('admin', values);
+    expect(tx.pricingConfiguration.create).toHaveBeenCalledWith({ data: expect.objectContaining({ minimumFare: 2500, ratePerKm: 25, ratePerHour: 200, packageVehicleSurcharge: 300, isActive: false }) });
+    expect(tx.masterDataAudit.create).toHaveBeenCalled();
+  });
+  it('rejects partial tariffs before creating a pricing record', async () => {
+    const { prices, tx } = setup();
+    await expect(prices.create('admin', { vehicleTypeId: 'type', baseRate: 2500, minimumFare: 2500, minAdjustmentPct: 0, maxAdjustmentPct: 0, effectiveFrom: '2099-01-01T00:00:00Z' })).rejects.toThrow(/every Custom Trip rate/);
+    expect(tx.pricingConfiguration.create).not.toHaveBeenCalled();
+  });
   it('returns a conflict for duplicate category creation without an audit', async () => {
     const { types, tx } = setup(); tx.vehicleType.create.mockRejectedValue({ code: 'P2002' });
     await expect(types.create('admin', { vehicleType: VehicleTypeName.VAN })).rejects.toBeInstanceOf(ConflictException);
