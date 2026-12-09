@@ -2,6 +2,8 @@
 
 ## Complete backend suite
 
+Password recovery has a separate `ROAMIGO-password-recovery.postman_collection.json` with negative validation cases for all three recovery endpoints. It deliberately does not send email or change passwords. See [password recovery setup](../PASSWORD_RECOVERY.md) before any explicitly authorized live account checks. The aggregate coverage checker includes this collection.
+
 Import these two files into a current Postman Desktop version:
 
 1. `ROAMIGO-all-endpoints.postman_collection.json`
