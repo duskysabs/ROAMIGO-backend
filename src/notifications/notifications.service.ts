@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ListNotificationsDto } from './dto/list-notifications.dto.js';
+import { notificationActionUrl } from './notification-links.js';
 
 @Injectable()
 export class NotificationsService {
@@ -21,7 +22,10 @@ export class NotificationsService {
       take: query.limit + 1,
       ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
     });
-    const items = rows.slice(0, query.limit);
+    const items = rows.slice(0, query.limit).map(row => {
+      const actionUrl = notificationActionUrl(row.actionUrl);
+      return actionUrl === row.actionUrl ? row : { ...row, actionUrl };
+    });
     return {
       items,
       nextCursor: rows.length > query.limit ? items.at(-1)?.id ?? null : null,
@@ -52,7 +56,8 @@ export class NotificationsService {
     }
     const notification = await this.prisma.notification.findFirst({ where });
     if (!notification) throw new NotFoundException('Notification not found');
-    return notification;
+    const actionUrl = notificationActionUrl(notification.actionUrl);
+    return actionUrl === notification.actionUrl ? notification : { ...notification, actionUrl };
   }
 
   async markAllRead(recipientUserId: string) {

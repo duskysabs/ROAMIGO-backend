@@ -24,3 +24,16 @@ The first inbox release adds a recipient and creation-time index for bounded
 newest-first reads. Apply the included Prisma migration before serving it.
 Delivery channels,
 preferences, reminders, and retention rules remain separate work.
+
+Customer booking notifications target `/my-bookings/:bookingId`, matching the
+Customer frontend. The inbox and mark-read responses also adapt previously
+stored `/bookings/:bookingId` UUID links to that destination without rewriting
+notification history. Staff and Driver links are unchanged. The destination
+still requires the signed-in booking owner; a link grants no record access.
+
+December 10, 2026 verification for this correction: 635 unit tests, 163
+database-free HTTP tests, lint and the production build pass. New regressions
+cover legacy-link adaptation in list and mark-read responses, preserving stored
+rows, recipient scoping and unchanged Staff/Driver destinations. Existing review
+tests assert the corrected destinations in newly created notifications. No
+database migration or notification-history update is required.
