@@ -183,7 +183,7 @@ export class DriverService {
     await tx.driverEvent.create({ data: { assignmentId: assignment.id, actorUserId, actorSource: actorUserId ? 'USER' : 'SYSTEM', action, reason } });
     await this.transition(tx, assignment, BookingStatus.RECOVERY_REQUIRED, actorUserId, reason);
     await tx.assignmentRequest.update({ where: { bookingId: assignment.bookingId }, data: { completedAt: null, isRecovery: true, lastFailure: `DRIVER_${action}` } });
-    await tx.notification.create({ data: { recipientUserId: assignment.booking.customerUserId, notificationType: NotificationType.BOOKING, title: 'Your assignment is being updated', message: 'We are checking replacement transport for your booking.', actionUrl: `/bookings/${assignment.bookingId}` } });
+    await tx.notification.create({ data: { recipientUserId: assignment.booking.customerUserId, notificationType: NotificationType.BOOKING, title: 'Your assignment is being updated', message: 'We are checking replacement transport for your booking.', actionUrl: `/my-bookings/${assignment.bookingId}` } });
     if (action === 'EXPIRED') await tx.notification.create({ data: { recipientUserId: assignment.driver.staff.userId, notificationType: NotificationType.BOOKING, title: 'Assignment response window ended', message: 'The assignment is being reviewed for replacement transport.', actionUrl: `/driver/assignments/${assignment.id}` } });
   }
 
