@@ -24,6 +24,53 @@ duration used in the quote response and retained as quote evidence. A
 successful response includes a server-issued quote ID and a ten-minute expiry.
 It does not reserve capacity.
 
+## Custom Trip quotation baseline
+
+Custom Trips use `custom-trip-tariff-v1`, selected by the active pricing
+configuration for the requested `vehicleTypeId` at quote time. Each category has
+its own base rate, minimum fare, included kilometres, included reserved minutes,
+rate per excess kilometre and rate per excess hour. The formula is:
+
+```text
+max(minimum fare,
+    base price
+    + max(0, road kilometres - included kilometres) * kilometre rate
+    + max(0, reserved minutes - included minutes) * hourly rate / 60)
+```
+
+Distance comes from server routing. Reserved time covers the requested departure
+through return, rounded up to a whole minute; driving time remains a separate
+estimate. Each excess charge is rounded half up to centavos using decimal
+arithmetic. Planned stops do not add a second time charge.
+
+Customers may submit `routeStopMinutes`, an array of whole minutes from 0 to
+1,440 matching the ordered `routePlaceIds`. Missing durations default to zero.
+The backend rejects schedules shorter than driving plus declared stop time and
+requires Staff quotation for schedules longer than 24 hours. This response does
+not create a Staff review booking or invent a price for an unsupported schedule.
+
+Quotes return a `pricingBreakdown` with category, version, rates, included
+allowances, route distance, reserved time, excess units, charge lines,
+minimum-fare adjustment and total. The quote snapshot and resulting pricing
+calculation retain this evidence. Customer booking reads expose only their own
+stored breakdown. Quote consumption preserves its calculation and model version
+without recalculating against current rates or the eventual vehicle assignment.
+
+Tour Packages continue to add the separately configured
+`packageVehicleSurcharge` to the package base price. Legacy configurations use
+their previous base rate as the package surcharge until replaced. Legacy Custom
+Trip configurations without a complete tariff reject new quotation requests;
+existing quotes and bookings keep their accepted amounts. No real rate values
+are seeded by the migration. Administrators must enter approved category rates.
+
+Tolls, parking and separately agreed extras are excluded from this baseline.
+Demand-adjustment bounds remain stored but are not applied by this model.
+
+Apply migration `202612100001_custom_trip_rate_cards` and regenerate the Prisma
+client before running this source. Database readiness checks require its columns.
+Migration execution, tests, lint, type checks, build and live verification of
+this change are not run.
+
 ## Customer bookings
 
 For later manual payment and initial assignment states, see

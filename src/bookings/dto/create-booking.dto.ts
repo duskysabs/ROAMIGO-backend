@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsEnum, IsInt, IsLatitude, IsLongitude, IsOptional, IsString, IsUUID, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsDateString, IsEnum, IsInt, IsLatitude, IsLongitude, IsOptional, IsString, IsUUID, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { BookingType, StopType } from '../../generated/prisma/enums.js';
 
 class CreateBookingStopDto {
@@ -23,6 +23,7 @@ export class CreateBookingDto {
   // Custom Trips submit Geoapify place IDs. The server resolves and routes
   // them before issuing a quote, so route metrics never come from the client.
   @IsOptional() @IsArray() @ArrayMinSize(2) @IsString({ each: true }) @MaxLength(500, { each: true }) routePlaceIds?: string[];
+  @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(10) @IsInt({ each: true }) @Min(0, { each: true }) @Max(1440, { each: true }) routeStopMinutes?: number[];
   // Required for Custom Trips only; Tour Package routes are loaded server-side.
   @IsOptional() @IsArray() @ArrayMinSize(2) @ValidateNested({ each: true }) @Type(() => CreateBookingStopDto) stops?: CreateBookingStopDto[];
 }

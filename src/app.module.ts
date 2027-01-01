@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PartnerModule } from './partner/partner.module.js';
 import { PaymentPoliciesModule } from './payment-policies/payment-policies.module.js';
 // import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
@@ -36,6 +37,7 @@ import { DashboardModule } from './dashboard/dashboard.module.js';
     // }),
 
     AuthModule,
+    PartnerModule,
     PaymentPoliciesModule,
     SupabaseModule,
     PrismaModule,

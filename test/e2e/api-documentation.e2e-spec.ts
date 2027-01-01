@@ -24,7 +24,27 @@ describe('Scalar and OpenAPI documentation', () => {
     const response = await request(app.getHttpServer()).get('/openapi.json').expect(200);
     const operations = Object.values(response.body.paths as Record<string, Record<string, unknown>>)
       .flatMap(path => Object.keys(path).filter(method => ['get', 'post', 'put', 'patch', 'delete'].includes(method)));
-    expect(operations).toHaveLength(115);
+    expect(operations).toHaveLength(122);
+    expect(response.body.components.securitySchemes.partnerKey).toMatchObject({
+      type: 'apiKey',
+      in: 'header',
+      name: 'X-API-Key',
+    });
+    for (const path of [
+      '/partner/v1/tour-packages',
+      '/partner/v1/tour-packages/{id}',
+      '/partner/v1/vehicle-types',
+      '/partner/v1/booking-policy',
+    ]) {
+      expect(response.body.paths[path]?.get?.security).toEqual([{ partnerKey: [] }]);
+    }
+    for (const [path, method] of [
+      ['/admin/integrations', 'get'],
+      ['/admin/integrations', 'post'],
+      ['/admin/integrations/{id}/revoke', 'post'],
+    ]) {
+      expect(response.body.paths[path]?.[method]?.security).toEqual([{ bearer: [] }]);
+    }
     for (const action of ['request', 'verify', 'reset']) {
       expect(response.body.paths[`/auth/password-recovery/${action}`]?.post).toMatchObject({
         security: [],

@@ -188,7 +188,7 @@ export class BookingReviewsService {
           title: 'Outsourced transport is ready for review',
           message:
             'Staff recorded an outsourced vehicle and driver for your booking. Review the details and approve or reject the offer.',
-          actionUrl: `/bookings/${booking.id}`,
+          actionUrl: `/my-bookings/${booking.id}`,
         },
       });
 
@@ -237,7 +237,7 @@ export class BookingReviewsService {
           notificationType: NotificationType.BOOKING,
           title: 'Booking review could not be fulfilled',
           message: reason.trim(),
-          actionUrl: `/bookings/${bookingId}`,
+          actionUrl: `/my-bookings/${bookingId}`,
         },
       });
 

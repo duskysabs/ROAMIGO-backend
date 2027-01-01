@@ -173,7 +173,10 @@ describe('BookingsService quote lifecycle', () => {
           totalDistanceKm: '0.00',
           estimatedDurationMinutes: 120,
           finalQuotedPrice: '1200.00',
-          pricingConfiguration: { baseRate: '1200.00' },
+          pricingModelVersion: 'custom-trip-tariff-v1',
+          baseRateUsed: '1200.00',
+          pricingBreakdown: { basePrice: '1200.00', total: '1200.00', modelVersion: 'custom-trip-tariff-v1' },
+          pricingConfiguration: { baseRate: '9999.00' },
         }),
       },
       $transaction: transaction,
@@ -196,6 +199,7 @@ describe('BookingsService quote lifecycle', () => {
       service.submitQuote('00000000-0000-4000-8000-000000000103', command),
     ).resolves.toEqual({ id: 'booking-new' });
     expect(tx.booking.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ paymentDueAt: new Date('2099-10-07T09:00:00Z'), paymentPolicySnapshot: expect.objectContaining({ policyId: 'policy-version', timezone: 'Asia/Manila', daysBefore: 3 }) }) }));
+    expect(tx.booking.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ finalQuotedPrice: '1200.00', pricingCalculations: { create: expect.objectContaining({ baseRateUsed: '1200.00', modelVersion: 'custom-trip-tariff-v1', pricingBreakdown: { basePrice: '1200.00', total: '1200.00', modelVersion: 'custom-trip-tariff-v1' } }) } }) }));
     expect(tx.bookingQuote.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({

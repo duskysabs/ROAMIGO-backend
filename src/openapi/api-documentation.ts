@@ -122,6 +122,7 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
     .setTitle('ROAMIGO Backend API')
     .setDescription('Interactive reference for Customer, Staff, Administrator and Driver workflows. Use synthetic non-production records for write requests.')
     .setVersion('1.0')
+    .addApiKey({ type: 'apiKey', in: 'header', name: 'X-API-Key' }, 'partnerKey')
     .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'Supabase access token', description: 'Paste a Supabase access token for the selected role.' }, 'bearer');
   const server = configuredServer();
   if (server) builder.addServer(server, 'Configured backend');
@@ -142,6 +143,10 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
       const key = `${method.toUpperCase()} ${path}`;
       const isPublic = PUBLIC_OPERATIONS.has(key);
       operation.security = isPublic ? [] : [{ bearer: [] }];
+      if (path.startsWith('/partner/v1/')) {
+        operation.security = [{ partnerKey: [] }];
+        operation.description = 'Read-only catalog:read access. Requires a valid, unexpired partner key. Limited to 60 requests per minute per key.';
+      }
       operation.description ??= isPublic
         ? 'Public endpoint. No bearer token is required.'
         : 'Requires a valid Supabase bearer token and the route-specific role or record authorization.';

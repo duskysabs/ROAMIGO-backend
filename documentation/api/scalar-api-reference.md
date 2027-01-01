@@ -5,6 +5,12 @@ and serves an interactive Scalar reference.
 
 - Interactive reference: `GET /docs`
 - Raw OpenAPI document: `GET /openapi.json`
+- Printable reference: [`ROAMIGO-API-Documentation.pdf`](./ROAMIGO-API-Documentation.pdf)
+
+To regenerate the printable reference, start the backend and run
+`pnpm docs:pdf`. Set `OPENAPI_SOURCE` when the OpenAPI document is hosted at
+another URL, and set `CHROME_PATH` when Chrome or Chromium is not in a standard
+installation location.
 
 Documentation is enabled automatically outside production. Production requires
 `API_DOCS_ENABLED=true`, making exposure an explicit presentation/deployment

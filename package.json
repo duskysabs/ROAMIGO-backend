@@ -25,6 +25,7 @@
     "test:postgres": "vitest run --config ./vitest.config.postgres.ts",
     "postman:showcase": "node scripts/build-postman-showcase.mjs",
     "postman:coverage": "node scripts/check-postman-coverage.mjs",
+    "docs:pdf": "node scripts/build-api-pdf.mjs",
     "paymongo:check-config": "tsx scripts/check-paymongo-test-config.ts",
     "driver:expire-responses": "tsx scripts/process-expired-driver-responses.ts",
     "demo:bootstrap-admin": "tsx scripts/bootstrap-demo-admin.ts",

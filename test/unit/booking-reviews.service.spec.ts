@@ -56,7 +56,7 @@ describe('BookingReviewsService', () => {
       }),
     );
     expect(tx.notification.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ recipientUserId: 'customer-id' }),
+      data: expect.objectContaining({ recipientUserId: 'customer-id', actionUrl: '/my-bookings/booking-id' }),
     });
     expect(tx).not.toHaveProperty('bookingAssignment');
   });
@@ -208,7 +208,7 @@ describe('BookingReviewsService', () => {
       bookingStatus: BookingStatus.REJECTED,
     });
     expect(tx.notification.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ recipientUserId: 'customer-id' }),
+      data: expect.objectContaining({ recipientUserId: 'customer-id', actionUrl: '/my-bookings/booking-id' }),
     });
   });
 });

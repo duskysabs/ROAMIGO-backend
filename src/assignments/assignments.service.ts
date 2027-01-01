@@ -145,7 +145,7 @@ export class AssignmentsService {
     await tx.bookingTransition.create({ data: { bookingId, actorSource: 'SYSTEM', previousState: BookingStatus.CONFIRMED, nextState: BookingStatus.DISPATCHED, reason: 'Automatic dispatch generated after assignment' } });
     await tx.notification.createMany({ data: [
       { recipientUserId: driverUserId, notificationType: NotificationType.BOOKING, title: 'New trip assignment', message: 'Review your assigned trip and respond before its deadline.', actionUrl: `/driver/assignments/${assignmentId}` },
-      { recipientUserId: customerUserId, notificationType: NotificationType.BOOKING, title: 'Your transport has been assigned', message: 'Your booking has been assigned and the driver has been notified.', actionUrl: `/bookings/${bookingId}` },
+      { recipientUserId: customerUserId, notificationType: NotificationType.BOOKING, title: 'Your transport has been assigned', message: 'Your booking has been assigned and the driver has been notified.', actionUrl: `/my-bookings/${bookingId}` },
     ] });
   }
 }
